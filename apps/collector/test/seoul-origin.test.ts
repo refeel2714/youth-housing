@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { complexKey, findOrigin, isAdditional, seoulOriginResolver, type OriginEntry } from '../src/sources/seoul-origin.js';
+import { complexKey, findOrigin, isAdditional, isFirstItem, referencedOriginDate, seoulOriginResolver, type OriginEntry } from '../src/sources/seoul-origin.js';
 
 const e = (boardId: number, title: string, posted: string, kind: string | null = '2', first = true): OriginEntry =>
   ({ boardId, title, posted, kind, first });
@@ -23,6 +23,24 @@ describe('isAdditional', () => {
   });
 });
 
+describe('isFirstItem', () => {
+  it('구분 칸이 비어 있는 예전 공고는 추가·결과 공고가 아니면 최초로 본다', () => {
+    expect(isFirstItem({ nttSj: '[민간임대] 회기역 하트리움 입주자 모집공고', optn5: null })).toBe(true);
+    expect(isFirstItem({ nttSj: '[민간임대] 회기역 하트리움 추가모집공고', optn5: null })).toBe(false);
+    expect(isFirstItem({ nttSj: '[민간임대] 회기역 하트리움 당첨자 발표', optn5: null })).toBe(false);
+    expect(isFirstItem({ nttSj: '아무 제목', optn5: '1' })).toBe(true);
+    expect(isFirstItem({ nttSj: '최초 모집공고', optn5: '2' })).toBe(false);
+  });
+});
+
+describe('referencedOriginDate', () => {
+  it('본문이 밝힌 최초 공고일을 읽는다', () => {
+    expect(referencedOriginDate('그 외 자격: 최초 입주자모집 공고문(2024.09.23.) 내용을 따름')).toBe('2024-09-23');
+    expect(referencedOriginDate('최초 모집공고일: 2024-9-3')).toBe('2024-09-03');
+    expect(referencedOriginDate('모집공고일 2026.11.26')).toBeNull();
+  });
+});
+
 describe('findOrigin', () => {
   const index = [
     e(1, '[민간임대] 회기역 하트리움 최초 모집공고', '2025-03-01'),
@@ -34,6 +52,10 @@ describe('findOrigin', () => {
   it('먼저 게시된 같은 단지·같은 구분의 최초 공고', () => {
     expect(findOrigin(index, { title: '[민간임대] 회기역 하트리움 추가모집공고', posted: '2026-11-26', kind: '2' })?.boardId).toBe(1);
     expect(findOrigin(index, { title: '[공공임대] 회기역 하트리움 추가모집공고', posted: '2026-11-26', kind: '1' })?.boardId).toBe(3);
+  });
+  it('본문이 밝힌 최초 공고일과 같은 공고를 먼저', () => {
+    const two = [...index, e(6, '[민간임대] 회기역 하트리움 입주자 모집공고', '2024-09-23')];
+    expect(findOrigin(two, { title: '[민간임대] 회기역 하트리움 추가모집공고', posted: '2026-11-26', kind: '2', originDate: '2024-09-23' })?.boardId).toBe(6);
   });
   it('못 찾으면 null', () => {
     expect(findOrigin(index, { title: '[민간임대] 다른단지 추가모집공고', posted: '2026-11-26', kind: '2' })).toBeNull();
