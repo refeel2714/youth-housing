@@ -50,31 +50,65 @@ export function isAdditional(title: string, rawText: string): boolean {
   return /추가\s*모집/.test(title) || /^구분:.*추가/m.test(rawText);
 }
 
-/** 색인에서 같은 단지의 최초 모집공고. 이 공고보다 먼저 게시된 것 중 가장 최근, 같은 공공/민간 구분을 우선 */
+const GENERIC = /^(민간임대|공공임대|민간|공공|청년안심주택|안심주택|역세권|청년주택|청년|최초|추가|재|입주자|모집|추가모집|모집공고|공고|공고문|안내|선정|및|예정|\d+차|\d{4}년도?|\d+)$/;
+
+/** 제목 → 단지 이름 낱말. 괄호 안("(루미노816)")도 살리고 공통 낱말·회차는 뺀다 */
+export function nameTokens(title: string): string[] {
+  const words = title
+    .replace(/^\s*(\[[^\]]*\]\s*)+/, '')
+    .replace(/[()[\]{}<>「」『』,·.\-_/]/g, ' ')
+    .replace(/(입주자)?\s*(추가|최초)?\s*(모집)\s*(공고문?|안내)?/g, ' ')
+    .replace(/(청년안심주택|역세권\s*청년주택|청년주택)/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 2 && !GENERIC.test(w));
+  return [...new Set(words)];
+}
+
+/**
+ * 두 제목이 같은 단지인지 점수. 단지 키가 같거나 서로 포함하면 높게,
+ * 아니면 겹치는 낱말 길이 합(낱말끼리 포함도 인정. "루미노" ⊂ "루미노816")으로. 5 미만은 다른 단지.
+ */
+export function sameComplexScore(a: string, b: string): number {
+  const ka = complexKey(a), kb = complexKey(b);
+  if (ka.length >= 3 && ka === kb) return 100;
+  if (ka.length >= 4 && kb.length >= 4 && (ka.includes(kb) || kb.includes(ka))) return 50;
+  const ta = nameTokens(a), tb = nameTokens(b);
+  let score = 0;
+  for (const x of ta) {
+    const hit = tb.filter(y => x === y || (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x))));
+    if (hit.length) score += Math.max(...hit.map(y => Math.min(x.length, y.length)));
+  }
+  return score >= 5 ? score : 0;
+}
+
+/** 색인에서 같은 단지의 최초 모집공고. 이 공고보다 먼저 게시된 것 중 이름이 가장 비슷하고, 같은 공공/민간 구분, 가장 최근 순 */
 export function findOrigin(
   index: OriginEntry[], o: { title: string; posted: string | null; kind: string | null; originDate?: string | null },
 ): OriginEntry | null {
-  const key = complexKey(o.title);
-  if (key.length < 3) return null;
-  const same = (e: OriginEntry) => {
-    const k = complexKey(e.title);
-    return k === key || (k.length >= 4 && key.length >= 4 && (k.includes(key) || key.includes(k)));
-  };
+  if (nameTokens(o.title).length === 0 && complexKey(o.title).length < 3) return null;
   const cands = index
-    .filter(e => e.first && same(e) && (!o.posted || e.posted <= o.posted))
+    .filter(e => e.first && (!o.posted || e.posted <= o.posted))
+    .map(e => ({ e, score: sameComplexScore(o.title, e.title) }))
+    .filter(c => c.score > 0)
     .sort((a, b) =>
-      Number(b.posted === o.originDate) - Number(a.posted === o.originDate) ||
-      Number(b.kind === o.kind) - Number(a.kind === o.kind) ||
-      Number(complexKey(b.title) === key) - Number(complexKey(a.title) === key) ||
-      b.posted.localeCompare(a.posted));
-  return cands[0] ?? null;
+      Number(b.e.posted === o.originDate) - Number(a.e.posted === o.originDate) ||
+      b.score - a.score ||
+      Number(b.e.kind === o.kind) - Number(a.e.kind === o.kind) ||
+      b.e.posted.localeCompare(a.e.posted));
+  return cands[0]?.e ?? null;
 }
+
+/** 날짜 칸을 YYYY-MM-DD 로("2024.09.23" 등도) */
+const normDate = (s: string | null) => {
+  const m = s?.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  return m ? `${m[1]}-${m[2]!.padStart(2, '0')}-${m[3]!.padStart(2, '0')}` : '';
+};
 
 export function toEntry(i: SeoulListItem): OriginEntry {
   return {
     boardId: i.boardId,
     title: i.nttSj.trim(),
-    posted: i.optn1 ?? '',
+    posted: normDate(i.optn1),
     kind: i.optn2,
     first: isFirstItem(i),
   };
@@ -109,9 +143,9 @@ export function seoulOriginResolver(deps: {
     index ??= (deps.buildIndex ?? buildOriginIndex)();
     const kind = /^구분:\s*공공/m.test(n.rawText) ? '1' : /^구분:\s*민간/m.test(n.rawText) ? '2' : null;
     const all = await index;
-    const origin = findOrigin(all, { title: n.title, posted: n.publishedAt, kind, originDate: referencedOriginDate(n.rawText) });
+    const origin = findOrigin(all, { title: n.title, posted: normDate(n.publishedAt) || null, kind, originDate: referencedOriginDate(n.rawText) });
     if (!origin) {
-      return { docs: [], note: `최초 모집공고를 목록에서 찾지 못함(단지 이름 "${complexKey(n.title)}", 목록 ${all.length}건에서 찾음)` };
+      return { docs: [], note: `최초 모집공고를 목록에서 찾지 못함(이름 낱말 ${nameTokens(n.title).join('·') || '없음'}, 목록 ${all.length}건에서 찾음)` };
     }
     const pdfs = (await fetchAttachments(origin.boardId)).filter(a => /\.pdf$/i.test(a.name));
     const main = pdfs.find(a => /공고/.test(a.name) && !/서식|신청서|양식|동의서/.test(a.name)) ?? pdfs[0];

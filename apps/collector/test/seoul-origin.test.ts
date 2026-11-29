@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { complexKey, findOrigin, isAdditional, isFirstItem, referencedOriginDate, seoulOriginResolver, type OriginEntry } from '../src/sources/seoul-origin.js';
+import { complexKey, findOrigin, nameTokens, sameComplexScore, isAdditional, isFirstItem, referencedOriginDate, seoulOriginResolver, type OriginEntry } from '../src/sources/seoul-origin.js';
 
 const e = (boardId: number, title: string, posted: string, kind: string | null = '2', first = true): OriginEntry =>
   ({ boardId, title, posted, kind, first });
@@ -12,6 +12,27 @@ describe('complexKey', () => {
   });
   it('회차 표기만 남는 제목은 빈 키', () => {
     expect(complexKey('[공공임대] 2026년 2차 청년안심주택 모집공고')).toBe('');
+  });
+});
+
+describe('이름 낱말·같은 단지 점수', () => {
+  it('괄호 안 이름도 살리고 공통 낱말은 뺀다', () => {
+    expect(nameTokens('[민간임대] 연신내역 청년안심주택(루미노816) 입주자 모집공고')).toEqual(['연신내역', '루미노816']);
+    expect(nameTokens('[민간임대] 연신내역 루미노816 추가모집공고')).toEqual(['연신내역', '루미노816']);
+  });
+  it('표기가 조금 달라도 같은 단지로, 역 이름만 같으면 다른 단지로', () => {
+    const add = '[민간임대] 연신내역 루미노816 추가모집공고';
+    expect(sameComplexScore(add, '[민간임대] 연신내역 청년안심주택(루미노816) 입주자 모집공고')).toBeGreaterThan(0);
+    expect(sameComplexScore(add, '[민간임대] 루미노 816 연신내 청년안심주택 모집공고')).toBeGreaterThan(0);
+    expect(sameComplexScore(add, '[민간임대] 연신내역 루미노 입주자 모집공고')).toBeGreaterThan(0);
+    expect(sameComplexScore(add, '[민간임대] 연신내역 어반포레 입주자 모집공고')).toBe(0);
+  });
+  it('findOrigin 이 괄호 표기 최초 공고를 찾는다', () => {
+    const index = [
+      e(7, '[민간임대] 연신내역 청년안심주택(루미노816) 입주자 모집공고', '2024-09-23'),
+      e(8, '[민간임대] 연신내역 어반포레 입주자 모집공고', '2025-01-10'),
+    ];
+    expect(findOrigin(index, { title: '[민간임대] 연신내역 루미노816 추가모집공고', posted: '2026-11-26', kind: '2' })?.boardId).toBe(7);
   });
 });
 
