@@ -3,9 +3,12 @@ import { cors } from 'hono/cors';
 import { adminRoutes, type AdminDeps } from './admin/routes.js';
 import { feedApiRoutes, icsRoutes } from './feeds/routes.js';
 import { autoPublishFromEnv, publicRoutes, type PublicDeps } from './routes/public.js';
+import { mountWeb } from './static.js';
 
 export interface AppDeps extends PublicDeps {
   admin?: Omit<AdminDeps, 'sql'>;
+  /** 웹 빌드 폴더. 주면 API 서버가 웹 화면도 내려준다(운영). 로컬 개발은 vite dev 서버 */
+  webDist?: string;
 }
 
 export function createApp(deps: AppDeps = {}) {
@@ -29,7 +32,8 @@ export function createApp(deps: AppDeps = {}) {
     if (c.req.path.startsWith('/admin') || c.req.path.startsWith('/ics')) return c.text('서버 오류가 났습니다', 500);
     return c.json({ error: '서버 오류가 났습니다' }, 500);
   });
-  // TODO: auth(카카오·토스), me, notify(이메일: feeds/store.ts 의 선택 기준 재사용), 웹 정적 파일 서빙(static.ts)
+  if (deps.webDist) mountWeb(app, deps.webDist);
+  // TODO: auth(카카오·토스), me, notify(이메일: feeds/store.ts 의 선택 기준 재사용), 공고 상세 OG 태그
   return app;
 }
 
