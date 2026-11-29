@@ -66,7 +66,7 @@ async function main(): Promise<number> {
       try {
         // 정리 실패는 수집 결과(종료 코드)에 넣지 않는다. 다음 실행에서 다시 시도한다
         await parsePending(sql, {
-          extractor: claudeExtractor({ model }), model, regions, log,
+          extractor: claudeExtractor({ model }), model, attachments: process.env.PARSE_ATTACHMENTS !== '0', regions, log,
           limit: Number.isFinite(limit) && limit > 0 ? limit : 30, now: ctx.now,
         });
       } catch (e) {

@@ -98,7 +98,8 @@ pnpm --filter @yh/collector parse -- --dry-run         # DB 에 쓰지 않고 �
 ```
 
 - `ANTHROPIC_API_KEY`가 있으면 수집(`start`)이 끝난 뒤 자동으로 돈다(`PARSE_AFTER_COLLECT=0`이면 안 돎). 모델은 `PARSE_MODEL`(기본 `claude-opus-5-5`), 한 번에 `PARSE_MAX_PER_RUN`건.
-- 대상: 미검수(`pending`·`llm_parsed`) 공고 중 본문 해시(`content_hash`)가 `parsed_hash`와 다른 것. 새 공고·본문이 바뀐 공고만 다시 부른다. 같은 본문·프롬프트·모델의 이전 결과(`notice_parses.input_hash`)가 있으면 재사용한다.
+- 대상: 미검수(`pending`·`llm_parsed`) 공고 중 지금 본문·지금 프롬프트로 정리되지 않은 것. 파서는 `parsed_hash`에 `<content_hash>@<PROMPT_VERSION>`을, 관리자 저장은 `<content_hash>`를 남긴다. 프롬프트 판(`PROMPT_VERSION`)을 올리면 파서가 정리한 공고만 다시 정리된다. 같은 입력(본문·첨부·프롬프트·모델)의 이전 결과(`notice_parses.input_hash`)가 있으면 재사용한다.
+- 첨부: 본문 끝 "첨부파일:" 목록에서 모집공고문 PDF를 최대 2개(각 12MB 이하, 서식·신청서·HWP 제외) 내려받아 Claude에 문서로 같이 보낸다(`parse/attachments.ts`). 자격·소득·자산 표가 첨부에만 있는 서울 공고용. 내려받기 실패나 API가 PDF를 못 읽으면 본문만으로 정리하고 경고를 남긴다. 끄려면 `PARSE_ATTACHMENTS=0`. PDF는 쪽수만큼 입력 토큰이 늘어 한 건에 수십 원~수백 원 든다.
 - 결과: 자격 규칙을 통째로 바꾸고 `verified=false`로 둔다. 일정은 수집기가 뽑은 것을 믿고 그 공고에 없는 종류만 더한다(서울 공고처럼 일정이 본문에만 있으면 이걸로 자동 공개 조건이 채워진다). 공고는 `llm_parsed`가 된다.
 - 판정: 자동 정리 규칙도 검수 규칙과 같은 기준으로 지원 가능/어려움을 낸다. 앱은 "공고 본문에서 자동 정리한 조건"이라고 같이 보여 준다.
 - 검수 화면에서 저장하면 `parsed_hash`에 그 본문 해시가 남아, 본문이 바뀌기 전까지 자동 정리가 고친 조건을 덮지 않는다. "다시 자동 정리" 버튼은 `parsed_hash`를 비워 다음 실행 때 다시 정리한다.

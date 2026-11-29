@@ -3,7 +3,7 @@
 import { HOMELESS_SCOPES, INCOME_BASES, SCHEDULE_KINDS, TARGET_GROUPS } from '@yh/schema/constants';
 import * as z from 'zod/v4';
 
-export const PROMPT_VERSION = '2026-11-26.1';
+export const PROMPT_VERSION = '2026-11-29.1';
 
 /** 정수 값. z.int() 는 안전 정수 범위를 설명문에 덧붙여 스키마가 지저분해져서 number 로 받고 convert.ts 에서 반올림한다 */
 const nullableInt = () => z.number().nullable();
@@ -44,7 +44,7 @@ export const extractedRule = z.object({
 export const extraction = z.object({
   schedules: z.array(extractedSchedule),
   rules: z.array(extractedRule),
-  notes: z.string().nullable().describe('본문만으로 정리하지 못한 것(예: "자격 요건은 첨부 공고문에만 있음"). 없으면 null'),
+  notes: z.string().nullable().describe('정리하지 못한 것이나 본문·첨부가 다른 점(예: "자격 요건은 HWP 첨부에만 있음"). 없으면 null'),
 });
 
 export type Extraction = z.infer<typeof extraction>;
@@ -52,7 +52,9 @@ export type ExtractedRule = z.infer<typeof extractedRule>;
 export type ExtractedSchedule = z.infer<typeof extractedSchedule>;
 
 export const SYSTEM_PROMPT = `당신은 한국 청년 임대주택(청년안심주택, 행복주택, 청년 매입임대 등) 모집공고 본문에서 일정과 신청 자격을 옮겨 적는 정리 담당자입니다.
-정리한 값은 사용자가 입력한 나이·소득·자산 구간과 비교하는 자동 판정에 그대로 쓰이므로, 본문에 적힌 것만 옮기고 추측하지 않습니다.
+정리한 값은 사용자가 입력한 나이·소득·자산 구간과 비교하는 자동 판정에 그대로 쓰이므로, 본문과 첨부 공고문에 적힌 것만 옮기고 추측하지 않습니다.
+첨부 모집공고문(PDF)이 함께 오면 그것이 공식 원문입니다. 자격·소득·자산 기준표는 대개 첨부에만 있으니 첨부를 기준으로 정리하고,
+게시판 본문과 첨부가 다르면 첨부를 따르되 notes 에 다른 점을 적습니다. 일정도 첨부에 더 자세히 있으면 첨부를 따릅니다.
 
 일정(schedules)
 - 본문에 날짜가 적힌 일정만 넣습니다. 연도가 빠진 날짜는 공고 게시일과 같은 해로 봅니다(게시일보다 이르면 다음 해).
@@ -66,20 +68,22 @@ export const SYSTEM_PROMPT = `당신은 한국 청년 임대주택(청년안심�
 - 대상군(targetGroup)별로 하나씩: youth=청년, student=대학생·취업준비생, newlywed=신혼부부·예비신혼부부·한부모, general=그 밖(고령자, 일반 등).
   같은 대상군 안에서 특별공급·일반공급, 순위처럼 기준이 다르면 variant 로 나눠 각각 넣습니다.
 - 공급 유형마다 다른 소득·자산 기준이 표로 있으면 그 표를 그대로 옮깁니다. 기준이 본문에 없는 항목은 null(또는 빈 배열)로 둡니다.
-  null 은 "조건 없음"으로 판정되므로, 본문이 "첨부 공고문 참조"처럼 내용을 생략한 경우에는 그 대상군의 규칙을 아예 만들지 말고 notes 에 적습니다.
+  null 은 "조건 없음"으로 판정되므로, 본문이 "첨부 공고문 참조"처럼 내용을 생략했는데 그 첨부가 함께 오지 않은 경우에는 그 대상군의 규칙을 아예 만들지 말고 notes 에 적습니다.
 - 나이는 만 나이 기준 숫자로. "만 19세 이상 39세 이하"는 ageMin 19, ageMax 39. 출생일 범위로 적혀 있으면 기준일의 만 나이로 바꿉니다.
 - 금액은 원 단위 정수로 바꿉니다. 소득 기준이 금액으로만 적혀 있고 %가 없으면 incomeBasis 를 null 로 두고 notes 에 적습니다.
 - 본문에 자격 내용이 전혀 없으면 rules 는 빈 배열입니다.`;
 
-export function userPrompt(o: { title: string; publishedAt: string | null; rawText: string }): string {
+export function userPrompt(o: { title: string; publishedAt: string | null; rawText: string; attachmentNames?: string[] }): string {
+  const att = o.attachmentNames ?? [];
   return [
     `공고 제목: ${o.title}`,
     `공고 게시일: ${o.publishedAt ?? '알 수 없음'}`,
+    `함께 보낸 첨부 공고문: ${att.length ? att.join(', ') : '없음(게시판 본문만)'}`,
     '',
     '<notice_body>',
     o.rawText,
     '</notice_body>',
     '',
-    '위 본문에서 일정과 신청 자격을 정리해 주세요.',
+    att.length ? '첨부 공고문과 위 본문에서 일정과 신청 자격을 정리해 주세요.' : '위 본문에서 일정과 신청 자격을 정리해 주세요.',
   ].join('\n');
 }
