@@ -3,11 +3,12 @@
 //       pnpm --filter @yh/collector parse -- --limit 100
 //       pnpm --filter @yh/collector parse -- --id <공고 uuid>   (그 공고만 다시 정리)
 //       pnpm --filter @yh/collector parse -- --dry-run          (DB 에 쓰지 않고 결과만 출력. API 는 호출함)
+//       pnpm --filter @yh/collector parse -- --find-origin 연신내  (서울주거포털 목록에서 제목 검색. 최초 공고 찾기 점검용, API·DB 안 씀)
 import { closeDb, db } from '@yh/db';
 import { RegionResolver } from './lib/regions.js';
 import { claudeExtractor, DEFAULT_MODEL } from './parse/claude.js';
 import { parsePending } from './parse/run.js';
-import { seoulOriginResolver } from './sources/seoul-origin.js';
+import { buildOriginIndex, nameTokens, seoulOriginResolver } from './sources/seoul-origin.js';
 import { loadRegions } from './store.js';
 
 const args = process.argv.slice(2);
@@ -17,6 +18,18 @@ const flag = (name: string) => {
 };
 const ids = args.flatMap((a, i) => (a === '--id' && args[i + 1] ? [args[i + 1]!] : []));
 const limit = Number(flag('--limit') ?? process.env.PARSE_MAX_PER_RUN ?? 30);
+
+const findTerm = flag('--find-origin');
+if (findTerm !== undefined) {
+  const compact = (t: string) => t.replace(/\s+/g, '');
+  const index = await buildOriginIndex();
+  const hits = index.filter(e => compact(e.title).includes(compact(findTerm)));
+  console.log(`목록 ${index.length}건 중 "${findTerm}" ${hits.length}건`);
+  for (const e of hits) {
+    console.log(`${e.posted}  ${e.first ? '최초' : '    '}  ${e.kind === '1' ? '공공' : e.kind === '2' ? '민간' : '  '}  ${e.title}  [${nameTokens(e.title).join('·')}]`);
+  }
+  process.exit(0);
+}
 
 if (!process.env.ANTHROPIC_API_KEY) {
   console.log('ANTHROPIC_API_KEY 가 없어 자동 정리를 건너뜁니다(.env 에 넣어 주세요)');
