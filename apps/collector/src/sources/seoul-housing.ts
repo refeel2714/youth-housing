@@ -122,7 +122,7 @@ export function toNotice(
   };
 }
 
-async function listPage(page: number): Promise<SeoulListResponse> {
+export async function listPage(page: number): Promise<SeoulListResponse> {
   return httpJson<SeoulListResponse>(`${SEOUL_BASE}/youth/pgm/home/yohome/bbsListJson.json`, {
     form: { bbsId: BBS_ID, pageIndex: page, searchAdresGu: '', searchCondition: '', searchKeyword: '', optn2: '', optn5: '' },
   });
