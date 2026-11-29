@@ -8,7 +8,7 @@ import { ParseError, type Extractor, type ParseInput } from '../src/parse/claude
 import type { Extraction } from '../src/parse/extraction.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { PROMPT_VERSION } from '../src/parse/extraction.js';
-import { parsedMark, parsePending } from '../src/parse/run.js';
+import { parsedMark, parsePending, type RelatedDocs } from '../src/parse/run.js';
 import { toNotice, type SeoulListResponse } from '../src/sources/seoul-housing.js';
 import { getSource, loadRegions, saveNotice } from '../src/store.js';
 
@@ -48,7 +48,7 @@ describe.skipIf(!url)('parsePending (DB)', () => {
   };
   const now = new Date('2026-11-26T12:00:00+09:00');
   const fake: Extractor = async i => { calls++; seen.push(i); return { model: 'fake-model', extraction: result, usage: { input: 1, output: 1 } }; };
-  const run = (extractor: Extractor = fake, extra: { ids?: string[] } = {}) =>
+  const run = (extractor: Extractor = fake, extra: { ids?: string[]; relatedDocs?: RelatedDocs } = {}) =>
     parsePending(sql, { extractor, model: 'fake-model', regions, limit: 50, now, log: () => {}, scope, fetchDoc, ...extra });
   const row = async () => (await sql`
     select id, parse_status, parsed_hash, content_hash, status from notices where external_id = ${EXT}`)[0]!;
@@ -174,6 +174,27 @@ describe.skipIf(!url)('parsePending (DB)', () => {
     expect(await run(picky)).toMatchObject({ parsed: 1, failed: 0 });
     const [p] = await sql`select output from notice_parses where notice_id = ${scope[0]!}`;
     expect(p!.output.warnings[0]).toContain('본문만으로');
+  });
+
+  it('관련 공고문(최초 모집공고)도 함께 보내고 안내를 경고 목록에 남긴다', async () => {
+    await reinsert([{ name: '추가모집공고문.pdf', url: 'https://x.invalid/ok' }]);
+    let asked: Parameters<RelatedDocs>[0] | null = null;
+    const relatedDocs: RelatedDocs = async q => {
+      asked = q;
+      return { docs: [{ name: '최초 모집공고: 모집공고문.pdf', url: 'https://x.invalid/origin' }], note: '최초 모집공고: 회기역 (2025-03-01)' };
+    };
+    expect(await run(fake, { relatedDocs })).toMatchObject({ parsed: 1 });
+    expect(asked).toMatchObject({ sourceCode: 'SEOUL_HOUSING', publishedAt: '2026-11-26' });
+    expect(seen[0]!.documents!.map(d => d.name)).toEqual(['추가모집공고문.pdf', '최초 모집공고: 모집공고문.pdf']);
+    const [p] = await sql`select output from notice_parses where notice_id = ${scope[0]!}`;
+    expect(p!.output.warnings).toEqual(['최초 모집공고: 회기역 (2025-03-01)']);
+  });
+
+  it('관련 공고문 찾기가 실패해도 본문·첨부로 정리한다', async () => {
+    const relatedDocs: RelatedDocs = async () => { throw new Error('목록 응답 없음'); };
+    expect(await run(fake, { relatedDocs })).toMatchObject({ parsed: 1 });
+    const [p] = await sql`select output from notice_parses where notice_id = ${scope[0]!}`;
+    expect(p!.output.warnings).toEqual([expect.stringContaining('목록 응답 없음')]);
   });
 
   it('프롬프트 판이 바뀌면 파서가 정리했던 공고는 다시, 관리자가 저장한 공고는 그대로', async () => {

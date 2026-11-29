@@ -133,6 +133,6 @@ describe('첨부 공고문 PDF 고르기', () => {
     expect(pickNoticePdfs(rawText)).toEqual([{ name: '모집공고문.pdf', url: 'https://soco.seoul.go.kr/f?a=1&b=2' }]);
   });
   it('프롬프트에 함께 보낸 첨부 이름을 적는다', () => {
-    expect(userPrompt({ title: 't', publishedAt: null, rawText: 'b', attachmentNames: ['a.pdf'] })).toContain('함께 보낸 첨부 공고문: a.pdf');
+    expect(userPrompt({ title: 't', publishedAt: null, rawText: 'b', attachmentNames: ['a.pdf'] })).toContain('함께 보낸 공고문: a.pdf');
   });
 });

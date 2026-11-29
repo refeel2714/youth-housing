@@ -4,6 +4,7 @@
 //   그래서 프롬프트를 바꾸면(PROMPT_VERSION) 파서가 정리한 공고는 다시 정리되고, 관리자가 고친 공고는 본문이 바뀌기 전까지 그대로다.
 //   검수 완료·내린 공고는 건드리지 않는다.
 // - 본문 끝 "첨부파일:" 목록의 모집공고문 PDF 를 내려받아 함께 보낸다(attachments.ts). 내려받기 실패는 본문만으로 정리하고 경고를 남긴다.
+// - 서울 추가모집 공고는 같은 단지 최초 모집공고문 PDF 도 함께 보낸다(relatedDocs, sources/seoul-origin.ts).
 // - 자격 규칙은 통째로 바꾸고 verified=false 로 둔다(앱에는 "자동 정리" 로 보임).
 // - 일정은 수집기가 뽑은 것을 믿고, 그 공고에 아직 없는 종류만 더한다(서울 공고처럼 본문에만 일정이 있는 경우).
 // - 같은 본문·프롬프트·모델로 이미 정리한 결과(notice_parses)가 있으면 API 를 다시 부르지 않는다.
@@ -33,16 +34,24 @@ export interface ParseOptions {
   attachments?: boolean;
   /** 첨부 내려받기(테스트에서 바꿔 끼움). 기본은 httpBuffer */
   fetchDoc?: (url: string) => Promise<Buffer>;
+  /** 본문 첨부 말고 함께 읽힐 문서(서울 추가모집 → 최초 모집공고문 등). attachments=false 면 부르지 않는다 */
+  relatedDocs?: RelatedDocs;
   /** DB 에 쓰지 않고 결과만 로그로 */
   dryRun?: boolean;
   now?: Date;
   log: (msg: string) => void;
 }
 
+export type RelatedDocs = (n: { sourceCode: string; title: string; publishedAt: string | null; rawText: string }) =>
+  Promise<{ docs: { name: string; url: string }[]; note: string | null }>;
+
+/** 한 번에 보내는 PDF 합계 상한(요청 크기 32MB, base64 로 4/3 배가 되는 것을 감안) */
+export const MAX_DOCS_TOTAL_BYTES = 20 * 1024 * 1024;
+
 export interface ParseCounts { parsed: number; cached: number; skipped: number; failed: number }
 
 interface QueueRow {
-  id: string; title: string; published_at: string | null; raw_text: string; content_hash: string | null;
+  id: string; title: string; published_at: string | null; raw_text: string; content_hash: string | null; source_code: string;
 }
 
 /** 파서가 정리를 마친 표시(관리자 저장은 content_hash 만 남긴다) */
@@ -63,10 +72,23 @@ async function loadDocuments(n: QueueRow, o: ParseOptions): Promise<{ docs: Pars
   const fetchDoc = o.fetchDoc ?? (url => httpBuffer(url, { maxBytes: MAX_PDF_BYTES }));
   const docs: ParseDocument[] = [];
   const warnings: string[] = [];
-  for (const a of pickNoticePdfs(n.raw_text)) {
+  const wanted: { name: string; url: string }[] = [...pickNoticePdfs(n.raw_text)];
+  if (o.relatedDocs) {
+    try {
+      const rel = await o.relatedDocs({ sourceCode: n.source_code, title: n.title, publishedAt: n.published_at, rawText: n.raw_text });
+      if (rel.note) warnings.push(rel.note);
+      wanted.push(...rel.docs.filter(d => !wanted.some(w => w.url === d.url)));
+    } catch (e) {
+      warnings.push(`관련 공고문 찾기 실패: ${(e as Error).message}`);
+    }
+  }
+  let total = 0;
+  for (const a of wanted) {
     try {
       const data = await fetchDoc(a.url);
       if (!isPdf(data)) { warnings.push(`첨부 "${a.name}"이(가) PDF 가 아님`); continue; }
+      if (total + data.length > MAX_DOCS_TOTAL_BYTES) { warnings.push(`첨부 "${a.name}"은(는) 합계 용량을 넘어 뺌`); continue; }
+      total += data.length;
       docs.push({ name: a.name, data });
     } catch (e) {
       warnings.push(`첨부 "${a.name}" 내려받기 실패: ${(e as Error).message}`);
@@ -79,8 +101,9 @@ async function queue(sql: Sql, o: ParseOptions): Promise<QueueRow[]> {
   const ids = o.ids && o.ids.length > 0 ? o.ids : null;
   // 접수 중·예정 공고를 먼저, 그다음 최근 수집 순
   return sql<QueueRow[]>`
-    select n.id, n.title, to_char(n.published_at, 'YYYY-MM-DD') as published_at, n.raw_text, n.content_hash
-    from notices n
+    select n.id, n.title, to_char(n.published_at, 'YYYY-MM-DD') as published_at, n.raw_text, n.content_hash,
+           src.code as source_code
+    from notices n join sources src on src.id = n.source_id
     where n.parse_status in ('pending', 'llm_parsed')
       and n.raw_text is not null and length(btrim(n.raw_text)) > 0
       and ${ids ? sql`n.id = any(${ids}::uuid[])` : sql`

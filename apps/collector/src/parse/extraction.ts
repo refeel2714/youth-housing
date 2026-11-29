@@ -3,7 +3,7 @@
 import { HOMELESS_SCOPES, INCOME_BASES, SCHEDULE_KINDS, TARGET_GROUPS } from '@yh/schema/constants';
 import * as z from 'zod/v4';
 
-export const PROMPT_VERSION = '2026-11-29.1';
+export const PROMPT_VERSION = '2026-11-29.2';
 
 /** 정수 값. z.int() 는 안전 정수 범위를 설명문에 덧붙여 스키마가 지저분해져서 number 로 받고 convert.ts 에서 반올림한다 */
 const nullableInt = () => z.number().nullable();
@@ -55,6 +55,10 @@ export const SYSTEM_PROMPT = `당신은 한국 청년 임대주택(청년안심�
 정리한 값은 사용자가 입력한 나이·소득·자산 구간과 비교하는 자동 판정에 그대로 쓰이므로, 본문과 첨부 공고문에 적힌 것만 옮기고 추측하지 않습니다.
 첨부 모집공고문(PDF)이 함께 오면 그것이 공식 원문입니다. 자격·소득·자산 기준표는 대개 첨부에만 있으니 첨부를 기준으로 정리하고,
 게시판 본문과 첨부가 다르면 첨부를 따르되 notes 에 다른 점을 적습니다. 일정도 첨부에 더 자세히 있으면 첨부를 따릅니다.
+이름이 "최초 모집공고: " 로 시작하는 문서는 이 공고(추가모집)가 아니라 같은 단지의 예전 최초 모집공고문입니다.
+- 자격(rules)은 이 공고의 본문·첨부를 먼저 따르고, 이 공고가 자격을 "최초 모집공고와 같음"처럼 생략했을 때만 최초 모집공고문의 자격을 옮깁니다.
+  이 공고가 바꾼 조건(나이 기준일, 소득 기준 연도, 공급 구분 등)이 있으면 그것을 우선합니다. 최초 모집공고문에서 옮겼다면 notes 에 그렇게 적습니다.
+- 일정(schedules)은 최초 모집공고문에서 가져오지 않습니다(이미 지난 일정입니다).
 
 일정(schedules)
 - 본문에 날짜가 적힌 일정만 넣습니다. 연도가 빠진 날짜는 공고 게시일과 같은 해로 봅니다(게시일보다 이르면 다음 해).
@@ -78,7 +82,7 @@ export function userPrompt(o: { title: string; publishedAt: string | null; rawTe
   return [
     `공고 제목: ${o.title}`,
     `공고 게시일: ${o.publishedAt ?? '알 수 없음'}`,
-    `함께 보낸 첨부 공고문: ${att.length ? att.join(', ') : '없음(게시판 본문만)'}`,
+    `함께 보낸 공고문: ${att.length ? att.join(', ') : '없음(게시판 본문만)'}`,
     '',
     '<notice_body>',
     o.rawText,

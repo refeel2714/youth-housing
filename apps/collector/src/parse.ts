@@ -7,6 +7,7 @@ import { closeDb, db } from '@yh/db';
 import { RegionResolver } from './lib/regions.js';
 import { claudeExtractor, DEFAULT_MODEL } from './parse/claude.js';
 import { parsePending } from './parse/run.js';
+import { seoulOriginResolver } from './sources/seoul-origin.js';
 import { loadRegions } from './store.js';
 
 const args = process.argv.slice(2);
@@ -29,6 +30,7 @@ try {
     extractor: claudeExtractor({ model }),
     model,
     attachments: process.env.PARSE_ATTACHMENTS !== '0',
+    relatedDocs: process.env.PARSE_ORIGIN !== '0' ? seoulOriginResolver() : undefined,
     regions: new RegionResolver(await loadRegions(sql)),
     limit: Number.isFinite(limit) && limit > 0 ? limit : 30,
     ids,
