@@ -106,6 +106,15 @@ describe('검수 폼 검사', () => {
       'r1.incomePct', 'r1.incomeYear', 'r1.variant', 'r2.ageMax', 'r2.residenceCodes', 'r2.variant',
     ]);
   });
+  it('예비신혼 허용은 기혼만과 함께', () => {
+    const f = base();
+    f.rules = [{ ...emptyRule(), extra: { ...emptyRule().extra, allowEngaged: true } }];
+    const bad = parseNoticeForm(f, ctx, { approve: false });
+    expect(!bad.ok && Object.keys(bad.errors)).toEqual(['r0.extra']);
+    f.rules = [{ ...emptyRule(), extra: { ...emptyRule().extra, marriedOnly: true, allowEngaged: true } }];
+    const ok = parseNoticeForm(f, ctx, { approve: false });
+    expect(ok.ok && ok.value.rules[0]!.extra).toEqual({ marriedOnly: true, allowEngaged: true });
+  });
   it('요청 본문 → 폼(번호 붙은 행, 체크박스, 지역 여러 개)', () => {
     const f = formFromBody({
       title: ' 제목 ', housingType: 'happy_house', urlOriginal: 'https://x.test', region: ['11590', '11590', '41117'],

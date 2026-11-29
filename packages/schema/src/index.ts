@@ -13,6 +13,7 @@ export const ruleExtra = z
     studentOnly: z.boolean().optional(),     // 대학생·취업준비생 등 학생만
     unmarriedOnly: z.boolean().optional(),   // 미혼만
     marriedOnly: z.boolean().optional(),     // 기혼(신혼)만
+    allowEngaged: z.boolean().optional(),    // 기혼만일 때 예비신혼부부(입주 전 혼인 예정)도 허용
     householderOnly: z.boolean().optional(), // 세대주만
   })
   .strict();

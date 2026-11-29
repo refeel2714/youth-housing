@@ -138,7 +138,7 @@ export function seoulOriginResolver(deps: {
   let index: Promise<OriginEntry[]> | null = null;
   const fetchAttachments = deps.fetchAttachments ?? (async (id: number) => parseAttachments(await httpText(viewUrl(id))));
   return async (n: { sourceCode: string; title: string; publishedAt: string | null; rawText: string }):
-    Promise<{ docs: OriginDoc[]; note: string | null }> => {
+    Promise<{ docs: OriginDoc[]; note: string | null; origin?: { title: string; posted: string; url: string } }> => {
     if (n.sourceCode !== 'SEOUL_HOUSING' || !isAdditional(n.title, n.rawText)) return { docs: [], note: null };
     index ??= (deps.buildIndex ?? buildOriginIndex)();
     const kind = /^구분:\s*공공/m.test(n.rawText) ? '1' : /^구분:\s*민간/m.test(n.rawText) ? '2' : null;
@@ -150,6 +150,7 @@ export function seoulOriginResolver(deps: {
     const pdfs = (await fetchAttachments(origin.boardId)).filter(a => /\.pdf$/i.test(a.name));
     const main = pdfs.find(a => /공고/.test(a.name) && !/서식|신청서|양식|동의서/.test(a.name)) ?? pdfs[0];
     if (!main) return { docs: [], note: `최초 모집공고(${origin.title})에 PDF 첨부가 없음` };
-    return { docs: [{ name: `최초 모집공고: ${main.name}`, url: main.url }], note: `최초 모집공고: ${origin.title} (${origin.posted})` };
+    return { docs: [{ name: `최초 모집공고: ${main.name}`, url: main.url }], note: `최초 모집공고: ${origin.title} (${origin.posted})`,
+      origin: { title: origin.title, posted: origin.posted, url: viewUrl(origin.boardId) } };
   };
 }

@@ -6,7 +6,7 @@ import {
   type HomelessScope, type HousingType, type IncomeBasis, type ScheduleKind, type TargetGroup,
 } from '@yh/schema/constants';
 
-export const EXTRA_KEYS = ['studentOnly', 'unmarriedOnly', 'marriedOnly', 'householderOnly'] as const;
+export const EXTRA_KEYS = ['studentOnly', 'unmarriedOnly', 'marriedOnly', 'allowEngaged', 'householderOnly'] as const;
 export type ExtraKey = (typeof EXTRA_KEYS)[number];
 
 export interface ScheduleForm {
@@ -96,7 +96,7 @@ export const emptySchedule = (): ScheduleForm => ({ kind: '', date: '', time: ''
 export const emptyRule = (): RuleForm => ({
   targetGroup: 'youth', variant: '', ageMin: '', ageMax: '', ageRefDate: '', residenceCodes: '', homelessScope: '',
   incomeBasis: '', incomeYear: '', incomePct: '', assetMaxMan: '', carMaxMan: '',
-  extra: { studentOnly: false, unmarriedOnly: false, marriedOnly: false, householderOnly: false },
+  extra: { studentOnly: false, unmarriedOnly: false, marriedOnly: false, allowEngaged: false, householderOnly: false },
   sourceClause: '', del: false,
 });
 
@@ -320,6 +320,7 @@ export function parseNoticeForm(f: NoticeForm, ctx: ParseContext, opts: { approv
     if (assetMax === 'error') e[p + 'assetMaxMan'] = '만원 단위 숫자';
     if (carValueMax === 'error') e[p + 'carMaxMan'] = '만원 단위 숫자';
     if (r.extra.unmarriedOnly && r.extra.marriedOnly) e[p + 'extra'] = '미혼만·기혼만을 함께 고를 수 없습니다';
+    else if (r.extra.allowEngaged && !r.extra.marriedOnly) e[p + 'extra'] = '예비신혼 허용은 기혼만과 함께 고릅니다';
     if (r.sourceClause.length > 4000) e[p + 'sourceClause'] = '4000자까지';
     if (Object.keys(e).length > before) return;
 

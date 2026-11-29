@@ -19,7 +19,7 @@ const rule = (o: Partial<ExtractedRule> = {}): ExtractedRule => ({
   residence: [], homelessScope: 'household', incomeBasis: 'urban_worker', incomeYear: 2025,
   incomePct: [{ householdSize: 1, pct: 120 }, { householdSize: 2, pct: 110 }, { householdSize: 3, pct: 100 }],
   assetMaxWon: 345_000_000, carValueMaxWon: 38_030_000,
-  studentOnly: false, unmarriedOnly: true, marriedOnly: false, householderOnly: false,
+  studentOnly: false, unmarriedOnly: true, marriedOnly: false, allowEngaged: false, householderOnly: false,
   sourceClause: '만 19세 이상 39세 이하 미혼 무주택자', ...o,
 });
 const x = (o: Partial<Extraction> = {}): Extraction => ({ schedules: [], rules: [rule()], notes: null, ...o });
@@ -67,6 +67,15 @@ describe('convertExtraction', () => {
   it('미혼만·기혼만이 같이 오면 둘 다 뺀다', () => {
     const [r] = convertExtraction(x({ rules: [rule({ unmarriedOnly: true, marriedOnly: true })] }), regions).rules;
     expect(r!.extra).toEqual({});
+  });
+
+  it('예비신혼 허용은 기혼만일 때만 남긴다', () => {
+    const [a, b] = convertExtraction(x({ rules: [
+      rule({ marriedOnly: true, allowEngaged: true, unmarriedOnly: false }),
+      rule({ variant: '2', allowEngaged: true }),
+    ] }), regions).rules;
+    expect(a!.extra).toEqual({ marriedOnly: true, allowEngaged: true });
+    expect(b!.extra).toEqual({ unmarriedOnly: true });
   });
 
   it('같은 대상군·구분이 겹치면 번호를 붙인다', () => {

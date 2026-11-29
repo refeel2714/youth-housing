@@ -83,6 +83,13 @@ describe('지역·무주택·기타', () => {
     expect(check(rule({ homelessScope: 'self' }), { homelessScope: 'household' }, 'homeless').v).toBe('pass'));
   it('미혼 요건에 기혼이면 fail', () =>
     expect(check(rule({ extra: { unmarriedOnly: true } }), { isMarried: true }, 'extra').v).toBe('fail'));
+  it('기혼만 요건에 미혼이면 fail, 예비신혼부부 허용이면 unknown(입주 전 혼인 예정이면 가능)', () => {
+    expect(check(rule({ extra: { marriedOnly: true } }), { isMarried: false }, 'extra').v).toBe('fail');
+    const r = check(rule({ extra: { marriedOnly: true, allowEngaged: true } }), { isMarried: false }, 'extra');
+    expect(r.v).toBe('unknown');
+    expect(r.message).toContain('예비신혼부부');
+    expect(check(rule({ extra: { marriedOnly: true, allowEngaged: true } }), { isMarried: true }, 'extra').v).toBe('pass');
+  });
   it('요건 정보가 없으면 unknown', () =>
     expect(check(rule({ extra: { studentOnly: true } }), {}, 'extra').v).toBe('unknown'));
 });

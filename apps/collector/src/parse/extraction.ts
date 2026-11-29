@@ -3,7 +3,7 @@
 import { HOMELESS_SCOPES, INCOME_BASES, SCHEDULE_KINDS, TARGET_GROUPS } from '@yh/schema/constants';
 import * as z from 'zod/v4';
 
-export const PROMPT_VERSION = '2026-11-29.2';
+export const PROMPT_VERSION = '2026-11-30.1';
 
 /** 정수 값. z.int() 는 안전 정수 범위를 설명문에 덧붙여 스키마가 지저분해져서 number 로 받고 convert.ts 에서 반올림한다 */
 const nullableInt = () => z.number().nullable();
@@ -36,7 +36,8 @@ export const extractedRule = z.object({
   carValueMaxWon: nullableInt().describe('자동차 가액 상한(원). 없으면 null'),
   studentOnly: z.boolean().describe('대학생·취업준비생 등 학생만 신청 가능'),
   unmarriedOnly: z.boolean().describe('미혼만 신청 가능'),
-  marriedOnly: z.boolean().describe('기혼(신혼부부·예비신혼부부)만 신청 가능'),
+  marriedOnly: z.boolean().describe('혼인한 사람(신혼부부, 또는 예비신혼부부)만 신청 가능. 미혼 청년도 받으면 false'),
+  allowEngaged: z.boolean().describe('marriedOnly 일 때 예비신혼부부(입주 전 혼인 예정·증명 가능자)도 신청 가능'),
   householderOnly: z.boolean().describe('세대주만 신청 가능'),
   sourceClause: z.string().describe('이 조건의 근거가 된 원문 문장(줄여도 됨, 300자 이내)'),
 });
@@ -64,6 +65,7 @@ export const SYSTEM_PROMPT = `당신은 한국 청년 임대주택(청년안심�
 - 본문에 날짜가 적힌 일정만 넣습니다. 연도가 빠진 날짜는 공고 게시일과 같은 해로 봅니다(게시일보다 이르면 다음 해).
 - kind: announce=모집공고, apply_start/apply_end=청약·신청 접수 시작과 마감, doc_submit=서류 제출, doc_result=서류심사·자격 발표,
   winner=당첨자·최종 발표, contract=계약, move_in=입주.
+  서류심사 대상자 발표와 당첨자 발표가 같은 날짜·시각으로 한 번에 적혀 있으면 doc_result 와 winner 를 둘 다 넣습니다.
 - 접수 기간 "11.20 10:00 ~ 11.24 17:00" 은 apply_start(11-20 10:00)와 apply_end(11-24 17:00) 두 개로 나눕니다.
   하루만 접수하면 apply_start 하나만 넣습니다. 서류 제출처럼 기간인 다른 일정은 하나로 넣고 endDate 를 씁니다.
 - 1차·2차처럼 같은 종류가 여러 번이면 순서대로 모두 넣습니다. 예비입주자 일정도 label 로 구분해 넣습니다.
@@ -74,6 +76,7 @@ export const SYSTEM_PROMPT = `당신은 한국 청년 임대주택(청년안심�
 - 공급 유형마다 다른 소득·자산 기준이 표로 있으면 그 표를 그대로 옮깁니다. 기준이 본문에 없는 항목은 null(또는 빈 배열)로 둡니다.
   null 은 "조건 없음"으로 판정되므로, 본문이 "첨부 공고문 참조"처럼 내용을 생략했는데 그 첨부가 함께 오지 않은 경우에는 그 대상군의 규칙을 아예 만들지 말고 notes 에 적습니다.
 - 나이는 만 나이 기준 숫자로. "만 19세 이상 39세 이하"는 ageMin 19, ageMax 39. 출생일 범위로 적혀 있으면 기준일의 만 나이로 바꿉니다.
+- 신혼부부 공급처럼 혼인한 사람만 받으면 marriedOnly, 그중 "예비신혼부부", "입주 전 혼인 증명 가능자"도 받으면 allowEngaged 도 true 로 둡니다.
 - 금액은 원 단위 정수로 바꿉니다. 소득 기준이 금액으로만 적혀 있고 %가 없으면 incomeBasis 를 null 로 두고 notes 에 적습니다.
 - 본문에 자격 내용이 전혀 없으면 rules 는 빈 배열입니다.`;
 
