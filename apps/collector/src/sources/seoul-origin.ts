@@ -10,7 +10,24 @@ export interface OriginEntry {
   title: string;
   posted: string;      // YYYY-MM-DD
   kind: string | null; // optn2: 1 공공, 2 민간
-  first: boolean;      // optn5 === '1' 또는 제목에 "최초"
+  first: boolean;      // 최초 공고로 볼 수 있는지(아래 isFirstItem)
+}
+
+/**
+ * 최초 공고로 볼 수 있는지. optn5 가 1 이면 최초, 2 면 추가.
+ * 예전 공고는 optn5 가 비어 있고 제목에 "최초"도 없이 "입주자 모집공고"로만 적혀 있어서, 추가·재모집이 아니면 최초로 본다.
+ */
+export function isFirstItem(i: { nttSj: string; optn5: string | null }): boolean {
+  if (i.optn5 === '1') return true;
+  if (i.optn5 === '2') return false;
+  if (/최초/.test(i.nttSj)) return true;
+  return !/추가\s*모집|재\s*모집|추가\s*공고|정정|취소|결과|발표|당첨|합격|경쟁률|서류\s*심사/.test(i.nttSj);
+}
+
+/** 본문이 밝힌 최초 공고일. "최초 입주자모집 공고(2024.09.23.)", "최초 모집공고일: 2024-09-23" 등 */
+export function referencedOriginDate(rawText: string): string | null {
+  const m = rawText.match(/최초[^\n]{0,40}?(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/);
+  return m ? `${m[1]}-${m[2]!.padStart(2, '0')}-${m[3]!.padStart(2, '0')}` : null;
 }
 
 /**
@@ -34,7 +51,9 @@ export function isAdditional(title: string, rawText: string): boolean {
 }
 
 /** 색인에서 같은 단지의 최초 모집공고. 이 공고보다 먼저 게시된 것 중 가장 최근, 같은 공공/민간 구분을 우선 */
-export function findOrigin(index: OriginEntry[], o: { title: string; posted: string | null; kind: string | null }): OriginEntry | null {
+export function findOrigin(
+  index: OriginEntry[], o: { title: string; posted: string | null; kind: string | null; originDate?: string | null },
+): OriginEntry | null {
   const key = complexKey(o.title);
   if (key.length < 3) return null;
   const same = (e: OriginEntry) => {
@@ -44,6 +63,7 @@ export function findOrigin(index: OriginEntry[], o: { title: string; posted: str
   const cands = index
     .filter(e => e.first && same(e) && (!o.posted || e.posted <= o.posted))
     .sort((a, b) =>
+      Number(b.posted === o.originDate) - Number(a.posted === o.originDate) ||
       Number(b.kind === o.kind) - Number(a.kind === o.kind) ||
       Number(complexKey(b.title) === key) - Number(complexKey(a.title) === key) ||
       b.posted.localeCompare(a.posted));
@@ -56,7 +76,7 @@ export function toEntry(i: SeoulListItem): OriginEntry {
     title: i.nttSj.trim(),
     posted: i.optn1 ?? '',
     kind: i.optn2,
-    first: i.optn5 === '1' || /최초/.test(i.nttSj),
+    first: isFirstItem(i),
   };
 }
 
@@ -88,8 +108,11 @@ export function seoulOriginResolver(deps: {
     if (n.sourceCode !== 'SEOUL_HOUSING' || !isAdditional(n.title, n.rawText)) return { docs: [], note: null };
     index ??= (deps.buildIndex ?? buildOriginIndex)();
     const kind = /^구분:\s*공공/m.test(n.rawText) ? '1' : /^구분:\s*민간/m.test(n.rawText) ? '2' : null;
-    const origin = findOrigin(await index, { title: n.title, posted: n.publishedAt, kind });
-    if (!origin) return { docs: [], note: '최초 모집공고를 목록에서 찾지 못함' };
+    const all = await index;
+    const origin = findOrigin(all, { title: n.title, posted: n.publishedAt, kind, originDate: referencedOriginDate(n.rawText) });
+    if (!origin) {
+      return { docs: [], note: `최초 모집공고를 목록에서 찾지 못함(단지 이름 "${complexKey(n.title)}", 목록 ${all.length}건에서 찾음)` };
+    }
     const pdfs = (await fetchAttachments(origin.boardId)).filter(a => /\.pdf$/i.test(a.name));
     const main = pdfs.find(a => /공고/.test(a.name) && !/서식|신청서|양식|동의서/.test(a.name)) ?? pdfs[0];
     if (!main) return { docs: [], note: `최초 모집공고(${origin.title})에 PDF 첨부가 없음` };
