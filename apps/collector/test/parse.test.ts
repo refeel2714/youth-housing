@@ -5,6 +5,11 @@ import { convertExtraction } from '../src/parse/convert.js';
 import { extraction, type ExtractedRule, type Extraction } from '../src/parse/extraction.js';
 import { userPrompt } from '../src/parse/extraction.js';
 import { z } from 'zod/v4';
+import { readFileSync } from 'node:fs';
+import { listAttachments, pickNoticePdfs } from '../src/parse/attachments.js';
+import { toNotice, type SeoulListResponse } from '../src/sources/seoul-housing.js';
+
+const seoulList = JSON.parse(readFileSync(new URL('./fixtures/seoul-list.json', import.meta.url), 'utf8')) as SeoulListResponse;
 
 let regions: RegionResolver;
 beforeAll(async () => { regions = new RegionResolver(await seedRegions()); });
@@ -105,5 +110,29 @@ describe('extraction 스키마', () => {
   it('프롬프트에 본문을 자르지 않고 넣는다', () => {
     const body = '가'.repeat(5000);
     expect(userPrompt({ title: 't', publishedAt: null, rawText: body })).toContain(body);
+  });
+});
+
+describe('첨부 공고문 PDF 고르기', () => {
+  const raw = (names: string[]) => ['제목: x', '', '본문', '', '첨부파일:', ...names.map((n, i) => `- ${n} https://soco.seoul.go.kr/coHouse/cmmn/file/fileDown.do?atchFileId=a&fileSn=${i}`)].join('\n');
+  it('공고문 PDF 를 앞에, 서식·HWP 는 빼고 최대 2개', () => {
+    const picked = pickNoticePdfs(raw([
+      '붙임2_신청서 서식.pdf', '청약 안내 리플릿.pdf', '민간_261126_회기역 추가모집공고문.hwp',
+      '단지 안내.pdf', '민간_261126_회기역 추가모집공고문.pdf', '공급 세대 목록 공고.PDF',
+    ]));
+    expect(picked.map(p => p.name)).toEqual(['민간_261126_회기역 추가모집공고문.pdf', '공급 세대 목록 공고.PDF']);
+    expect(picked[0]!.url).toMatch(/fileSn=4$/);
+  });
+  it('첨부 목록이 없으면 빈 배열', () => {
+    expect(listAttachments('제목: x\n본문만')).toEqual([]);
+    expect(pickNoticePdfs(raw(['공고문.hwp']))).toEqual([]);
+  });
+  it('수집기가 만든 raw_text 형식과 맞물린다', () => {
+    const rawText = toNotice({ ...seoulList.resultList[0]!, boardId: 1 },
+      [{ name: '모집공고문.pdf', url: 'https://soco.seoul.go.kr/f?a=1&b=2' }], { regions, now: new Date('2026-11-26T12:00:00+09:00') }).rawText;
+    expect(pickNoticePdfs(rawText)).toEqual([{ name: '모집공고문.pdf', url: 'https://soco.seoul.go.kr/f?a=1&b=2' }]);
+  });
+  it('프롬프트에 함께 보낸 첨부 이름을 적는다', () => {
+    expect(userPrompt({ title: 't', publishedAt: null, rawText: 'b', attachmentNames: ['a.pdf'] })).toContain('함께 보낸 첨부 공고문: a.pdf');
   });
 });

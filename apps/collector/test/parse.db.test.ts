@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { RegionResolver } from '../src/lib/regions.js';
-import { ParseError, type Extractor } from '../src/parse/claude.js';
+import { ParseError, type Extractor, type ParseInput } from '../src/parse/claude.js';
 import type { Extraction } from '../src/parse/extraction.js';
-import { parsePending } from '../src/parse/run.js';
+import Anthropic from '@anthropic-ai/sdk';
+import { PROMPT_VERSION } from '../src/parse/extraction.js';
+import { parsedMark, parsePending } from '../src/parse/run.js';
 import { toNotice, type SeoulListResponse } from '../src/sources/seoul-housing.js';
 import { getSource, loadRegions, saveNotice } from '../src/store.js';
 
@@ -37,10 +39,17 @@ describe.skipIf(!url)('parsePending (DB)', () => {
   let regions: RegionResolver;
   let calls = 0;
   let scope: string[] = [];
+  let seen: ParseInput[] = [];
+  let attachments: { name: string; url: string }[] = [];
+  const PDF = Buffer.from('%PDF-1.7 fake');
+  const fetchDoc = async (url: string) => {
+    if (url.includes('broken')) throw new Error('HTTP 500');
+    return url.includes('notpdf') ? Buffer.from('<html>') : PDF;
+  };
   const now = new Date('2026-11-26T12:00:00+09:00');
-  const fake: Extractor = async () => { calls++; return { model: 'fake-model', extraction: result, usage: { input: 1, output: 1 } }; };
+  const fake: Extractor = async i => { calls++; seen.push(i); return { model: 'fake-model', extraction: result, usage: { input: 1, output: 1 } }; };
   const run = (extractor: Extractor = fake, extra: { ids?: string[] } = {}) =>
-    parsePending(sql, { extractor, model: 'fake-model', regions, limit: 50, now, log: () => {}, scope, ...extra });
+    parsePending(sql, { extractor, model: 'fake-model', regions, limit: 50, now, log: () => {}, scope, fetchDoc, ...extra });
   const row = async () => (await sql`
     select id, parse_status, parsed_hash, content_hash, status from notices where external_id = ${EXT}`)[0]!;
   const kinds = async () => (await sql`
@@ -53,9 +62,11 @@ describe.skipIf(!url)('parsePending (DB)', () => {
   });
   beforeEach(async () => {
     calls = 0;
+    seen = [];
+    attachments = [];
     // 테스트 공고만 새로 넣고, 정리 대상도 그 공고로 좁힌다(scope)
     await sql`delete from notices where external_id = ${EXT}`;
-    await saveNotice(sql, sourceId, toNotice(item(), [], { regions, now }));
+    await saveNotice(sql, sourceId, toNotice(item(), attachments, { regions, now }));
     scope = [(await row()).id as string];
   });
   afterAll(async () => {
@@ -68,7 +79,7 @@ describe.skipIf(!url)('parsePending (DB)', () => {
     expect(await run()).toMatchObject({ parsed: 1, failed: 0 });
     const n = await row();
     expect(n.parse_status).toBe('llm_parsed');
-    expect(n.parsed_hash).toBe(n.content_hash);
+    expect(n.parsed_hash).toBe(`${n.content_hash}@${PROMPT_VERSION}`);
     const rules = await sql`select target_group, age_max, income_pct_by_household, extra, verified from eligibility_rules where notice_id = ${n.id}`;
     expect(rules).toEqual([{ target_group: 'youth', age_max: 39, income_pct_by_household: expect.objectContaining({ 1: 100 }), extra: { unmarriedOnly: true }, verified: false }]);
     // 수집기가 이미 뽑은 apply_start 는 그대로, contract 만 추가
@@ -121,7 +132,7 @@ describe.skipIf(!url)('parsePending (DB)', () => {
     const hopeless: Extractor = async () => { calls++; throw new ParseError('본문이 너무 김'); };
     expect(await run(hopeless)).toMatchObject({ failed: 1 });
     const n = await row();
-    expect(n.parsed_hash).toBe(n.content_hash);
+    expect(n.parsed_hash).toBe(parsedMark(n.content_hash as string));
     expect(await run(hopeless)).toMatchObject({ failed: 0 });
   });
 
@@ -131,5 +142,48 @@ describe.skipIf(!url)('parsePending (DB)', () => {
     await run();
     expect((await row()).status).toBe('upcoming');
     expect(await kinds()).toContain('apply_start:1');
+  });
+
+  const reinsert = async (atts: { name: string; url: string }[]) => {
+    await sql`delete from notices where external_id = ${EXT}`;
+    await saveNotice(sql, sourceId, toNotice(item(), atts, { regions, now }));
+    scope = [(await row()).id as string];
+  };
+
+  it('첨부 공고문 PDF 를 함께 보내고, 실패·PDF 아닌 첨부는 경고로 남긴다', async () => {
+    await reinsert([
+      { name: '추가모집공고문.pdf', url: 'https://x.invalid/ok' },
+      { name: '공급 공고 목록.pdf', url: 'https://x.invalid/broken' },
+      { name: '신청서 서식.pdf', url: 'https://x.invalid/form' },
+    ]);
+    expect(await run()).toMatchObject({ parsed: 1 });
+    expect(seen[0]!.documents!.map(d => d.name)).toEqual(['추가모집공고문.pdf']);
+    const [p] = await sql`select output from notice_parses where notice_id = ${scope[0]!}`;
+    expect(p!.output.documents).toEqual(['추가모집공고문.pdf']);
+    expect(p!.output.warnings).toEqual([expect.stringContaining('내려받기 실패')]);
+  });
+
+  it('API 가 첨부를 못 읽으면(400) 본문만으로 다시 정리', async () => {
+    await reinsert([{ name: '공고문.pdf', url: 'https://x.invalid/ok' }]);
+    const picky: Extractor = async i => {
+      if (i.documents?.length) {
+        throw new Anthropic.BadRequestError(400, { type: 'error', error: { type: 'invalid_request_error', message: 'bad pdf' } }, 'bad pdf', new Headers());
+      }
+      return fake(i);
+    };
+    expect(await run(picky)).toMatchObject({ parsed: 1, failed: 0 });
+    const [p] = await sql`select output from notice_parses where notice_id = ${scope[0]!}`;
+    expect(p!.output.warnings[0]).toContain('본문만으로');
+  });
+
+  it('프롬프트 판이 바뀌면 파서가 정리했던 공고는 다시, 관리자가 저장한 공고는 그대로', async () => {
+    await run();
+    await sql`update notices set parsed_hash = content_hash || '@old-version' where id = ${scope[0]!}`;
+    // 다시 대상이 된다(이 테스트는 입력이 같아 이전 결과를 재사용. 실제로는 프롬프트가 달라 새로 부름)
+    expect(await run()).toMatchObject({ cached: 1 });
+    expect((await row()).parsed_hash).toBe(parsedMark((await row()).content_hash as string));
+    await sql`update notices set parsed_hash = content_hash where id = ${scope[0]!}`;
+    expect(await run()).toMatchObject({ parsed: 0, cached: 0 });
+    expect(calls).toBe(1);
   });
 });

@@ -28,6 +28,7 @@ try {
   const counts = await parsePending(sql, {
     extractor: claudeExtractor({ model }),
     model,
+    attachments: process.env.PARSE_ATTACHMENTS !== '0',
     regions: new RegionResolver(await loadRegions(sql)),
     limit: Number.isFinite(limit) && limit > 0 ? limit : 30,
     ids,

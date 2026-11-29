@@ -51,3 +51,26 @@ export async function httpJson<T>(url: string, opts: HttpOptions = {}): Promise<
     throw new Error(`JSON 아님: ${text.slice(0, 200)}`);
   }
 }
+
+/** 첨부파일(PDF 등) 내려받기. maxBytes 를 넘으면 실패로 본다 */
+export async function httpBuffer(url: string, opts: { timeoutMs?: number; retries?: number; maxBytes: number }): Promise<Buffer> {
+  const { timeoutMs = 60_000, retries = 1, maxBytes } = opts;
+  let err: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    await politeWait();
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: '*/*' }, signal: AbortSignal.timeout(timeoutMs) });
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
+      const len = Number(res.headers.get('content-length') ?? 0);
+      if (len > maxBytes) throw new Error(`파일이 너무 큼(${len}바이트)`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > maxBytes) throw new Error(`파일이 너무 큼(${buf.length}바이트)`);
+      return buf;
+    } catch (e) {
+      err = e;
+      if ((e as Error).message.startsWith('파일이 너무 큼')) break;
+      if (attempt < retries) await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+    }
+  }
+  throw err;
+}
