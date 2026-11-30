@@ -3,7 +3,7 @@
 import { HOMELESS_SCOPES, INCOME_BASES, SCHEDULE_KINDS, TARGET_GROUPS } from '@yh/schema/constants';
 import * as z from 'zod/v4';
 
-export const PROMPT_VERSION = '2026-11-30.1';
+export const PROMPT_VERSION = '2026-11-30.2';
 
 /** 정수 값. z.int() 는 안전 정수 범위를 설명문에 덧붙여 스키마가 지저분해져서 number 로 받고 convert.ts 에서 반올림한다 */
 const nullableInt = () => z.number().nullable();
@@ -39,6 +39,7 @@ export const extractedRule = z.object({
   marriedOnly: z.boolean().describe('혼인한 사람(신혼부부, 또는 예비신혼부부)만 신청 가능. 미혼 청년도 받으면 false'),
   allowEngaged: z.boolean().describe('marriedOnly 일 때 예비신혼부부(입주 전 혼인 예정·증명 가능자)도 신청 가능'),
   householderOnly: z.boolean().describe('세대주만 신청 가능'),
+  marriedWithinYears: nullableInt().describe('marriedOnly 일 때 혼인 기간 상한(년). "혼인 기간 7년 이내"면 7. 기간 제한이 없거나 적혀 있지 않으면 null'),
   sourceClause: z.string().describe('이 조건의 근거가 된 원문 문장(줄여도 됨, 300자 이내)'),
 });
 
@@ -77,6 +78,7 @@ export const SYSTEM_PROMPT = `당신은 한국 청년 임대주택(청년안심�
   null 은 "조건 없음"으로 판정되므로, 본문이 "첨부 공고문 참조"처럼 내용을 생략했는데 그 첨부가 함께 오지 않은 경우에는 그 대상군의 규칙을 아예 만들지 말고 notes 에 적습니다.
 - 나이는 만 나이 기준 숫자로. "만 19세 이상 39세 이하"는 ageMin 19, ageMax 39. 출생일 범위로 적혀 있으면 기준일의 만 나이로 바꿉니다.
 - 신혼부부 공급처럼 혼인한 사람만 받으면 marriedOnly, 그중 "예비신혼부부", "입주 전 혼인 증명 가능자"도 받으면 allowEngaged 도 true 로 둡니다.
+  "혼인 기간 7년 이내"처럼 혼인한 지 몇 년 이내만 받으면 marriedWithinYears 에 그 햇수를 넣습니다.
 - 금액은 원 단위 정수로 바꿉니다. 소득 기준이 금액으로만 적혀 있고 %가 없으면 incomeBasis 를 null 로 두고 notes 에 적습니다.
 - 본문에 자격 내용이 전혀 없으면 rules 는 빈 배열입니다.`;
 

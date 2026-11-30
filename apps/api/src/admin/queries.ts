@@ -226,6 +226,7 @@ export async function loadNotice(sql: Sql, id: string, regions: RegionRow[]): Pr
       assetMaxMan: wonToMan(r.asset_max === null ? null : Number(r.asset_max)),
       carMaxMan: wonToMan(r.car_value_max === null ? null : Number(r.car_value_max)),
       extra: Object.fromEntries(EXTRA_KEYS.map(k => [k, r.extra?.[k] === true])) as RuleForm['extra'],
+      marriedYears: typeof r.extra?.marriedWithinYears === 'number' ? String(r.extra.marriedWithinYears) : '',
       sourceClause: r.source_clause ?? '',
     })),
   };

@@ -131,9 +131,14 @@ function convertRule(r: ExtractedRule, regions: RegionResolver, warn: (m: string
   if (r.marriedOnly) extra.marriedOnly = true;
   if (r.marriedOnly && r.allowEngaged) extra.allowEngaged = true;
   if (r.householderOnly) extra.householderOnly = true;
+  if (r.marriedOnly && r.marriedWithinYears !== null) {
+    const y = int(r.marriedWithinYears);
+    if (y !== null && y >= 1 && y <= 20) extra.marriedWithinYears = y;
+    else warn(`${label}: 혼인 기간 ${r.marriedWithinYears}년은 범위를 벗어나 무시`);
+  }
   if (extra.unmarriedOnly && extra.marriedOnly) {
     warn(`${label}: 미혼만·기혼만이 함께 있어 둘 다 뺌`);
-    delete extra.unmarriedOnly; delete extra.marriedOnly; delete extra.allowEngaged;
+    delete extra.unmarriedOnly; delete extra.marriedOnly; delete extra.allowEngaged; delete extra.marriedWithinYears;
   }
 
   return {

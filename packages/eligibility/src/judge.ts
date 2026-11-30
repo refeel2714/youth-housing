@@ -20,7 +20,7 @@ export function judge(rule: EligibilityRule, p: Profile, ctx: JudgeContext): Jud
     checkIncome(rule, p, ctx),
     checkAsset(rule, p),
     checkCar(rule, p),
-    checkExtra(rule, p),
+    checkExtra(rule, p, ctx.today),
   ];
   const result = reasons.some(r => r.v === 'fail')
     ? 'fail'

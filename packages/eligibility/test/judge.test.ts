@@ -90,6 +90,29 @@ describe('지역·무주택·기타', () => {
     expect(r.message).toContain('예비신혼부부');
     expect(check(rule({ extra: { marriedOnly: true, allowEngaged: true } }), { isMarried: true }, 'extra').v).toBe('pass');
   });
+  it('혼인 N년 이내: 기준일(공고일)에서 N년 전 이후 혼인이면 pass', () => {
+    // 기준일 2026-08-01, 7년 이내 → 2019-08-01 이후 혼인
+    const r = rule({ targetGroup: 'newlywed', extra: { marriedOnly: true, marriedWithinYears: 7 } });
+    expect(check(r, { isMarried: true, marriageYear: 2020 }, 'extra').v).toBe('pass');
+    expect(check(r, { isMarried: true, marriageYear: 2018 }, 'extra').v).toBe('fail');
+    // 2019년만 알면 갈린다 → 월을 넣으면 확정
+    const mid = check(r, { isMarried: true, marriageYear: 2019 }, 'extra');
+    expect(mid.v).toBe('unknown');
+    expect(mid.message).toContain('혼인 월');
+    expect(check(r, { isMarried: true, marriageYear: 2019, marriageMonth: 9 }, 'extra').v).toBe('pass');
+    expect(check(r, { isMarried: true, marriageYear: 2019, marriageMonth: 7 }, 'extra').v).toBe('fail');
+    expect(check(r, { isMarried: true, marriageYear: 2019, marriageMonth: 8 }, 'extra').v).toBe('pass');
+    // 연도가 없으면 확인 필요
+    expect(check(r, { isMarried: true }, 'extra').message).toContain('혼인 연도 입력');
+    expect(check(r, { isMarried: true }, 'extra').v).toBe('unknown');
+  });
+  it('혼인 기간은 예비신혼부부(미혼)에겐 묻지 않는다, 기준일이 없으면 오늘', () => {
+    const r = rule({ ageRefDate: null, extra: { marriedOnly: true, allowEngaged: true, marriedWithinYears: 7 } });
+    expect(check(r, { isMarried: false }, 'extra').message).toContain('예비신혼부부');
+    // today 2026-11-26 → 2019-11-26 이후
+    expect(check(r, { isMarried: true, marriageYear: 2019, marriageMonth: 11 }, 'extra').v).toBe('unknown');
+    expect(check(r, { isMarried: true, marriageYear: 2019, marriageMonth: 12 }, 'extra').v).toBe('pass');
+  });
   it('요건 정보가 없으면 unknown', () =>
     expect(check(rule({ extra: { studentOnly: true } }), {}, 'extra').v).toBe('unknown'));
 });

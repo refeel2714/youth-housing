@@ -19,7 +19,7 @@ const rule = (o: Partial<ExtractedRule> = {}): ExtractedRule => ({
   residence: [], homelessScope: 'household', incomeBasis: 'urban_worker', incomeYear: 2025,
   incomePct: [{ householdSize: 1, pct: 120 }, { householdSize: 2, pct: 110 }, { householdSize: 3, pct: 100 }],
   assetMaxWon: 345_000_000, carValueMaxWon: 38_030_000,
-  studentOnly: false, unmarriedOnly: true, marriedOnly: false, allowEngaged: false, householderOnly: false,
+  studentOnly: false, unmarriedOnly: true, marriedOnly: false, allowEngaged: false, householderOnly: false, marriedWithinYears: null,
   sourceClause: '만 19세 이상 39세 이하 미혼 무주택자', ...o,
 });
 const x = (o: Partial<Extraction> = {}): Extraction => ({ schedules: [], rules: [rule()], notes: null, ...o });
@@ -76,6 +76,18 @@ describe('convertExtraction', () => {
     ] }), regions).rules;
     expect(a!.extra).toEqual({ marriedOnly: true, allowEngaged: true });
     expect(b!.extra).toEqual({ unmarriedOnly: true });
+  });
+
+  it('혼인 기간은 기혼만일 때 1~20년만 남긴다', () => {
+    const { rules, warnings } = convertExtraction(x({ rules: [
+      rule({ marriedOnly: true, unmarriedOnly: false, marriedWithinYears: 7 }),
+      rule({ variant: '2', marriedWithinYears: 7 }),
+      rule({ variant: '3', marriedOnly: true, unmarriedOnly: false, marriedWithinYears: 70 }),
+    ] }), regions);
+    expect(rules.map(r => r.extra)).toEqual([
+      { marriedOnly: true, marriedWithinYears: 7 }, { unmarriedOnly: true }, { marriedOnly: true },
+    ]);
+    expect(warnings.some(w => w.includes('혼인 기간 70년'))).toBe(true);
   });
 
   it('같은 대상군·구분이 겹치면 번호를 붙인다', () => {

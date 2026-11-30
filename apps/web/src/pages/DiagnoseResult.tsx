@@ -139,7 +139,9 @@ function ProfileSummary({ p }: { p: Profile }) {
     findBand(INCOME_BANDS, p.incomeBand) && `연소득 ${findBand(INCOME_BANDS, p.incomeBand)!.label}`,
     findBand(ASSET_BANDS, p.assetBand) && `자산 ${findBand(ASSET_BANDS, p.assetBand)!.label}`,
     findBand(CAR_BANDS, p.carBand) && (p.carBand === 'c0' ? '차량 없음' : `차량 ${findBand(CAR_BANDS, p.carBand)!.label}`),
-    p.isMarried !== undefined && (p.isMarried ? '기혼' : '미혼'),
+    p.isMarried !== undefined && (p.isMarried
+      ? `기혼${p.marriageYear ? `(${p.marriageYear}년${p.marriageMonth ? ` ${p.marriageMonth}월` : ''} 혼인)` : ''}`
+      : '미혼'),
     p.isStudent && '학생',
   ].filter(Boolean) as string[];
   return (

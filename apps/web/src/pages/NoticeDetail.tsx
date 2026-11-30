@@ -200,7 +200,8 @@ function Rule({ r, mine }: { r: EligibilityRule; mine?: JudgeResult }) {
   if (r.assetMax !== null) lines.push(['총자산', `${fmtWon(r.assetMax)} 이하`]);
   if (r.carValueMax !== null) lines.push(['자동차', `${fmtWon(r.carValueMax)} 이하`]);
   const extra = [
-    r.extra.unmarriedOnly && '미혼', r.extra.marriedOnly && (r.extra.allowEngaged ? '기혼·예비신혼부부' : '기혼'), r.extra.studentOnly && '대학생·취업준비생',
+    r.extra.unmarriedOnly && '미혼',
+    r.extra.marriedOnly && `${r.extra.allowEngaged ? '기혼·예비신혼부부' : '기혼'}${r.extra.marriedWithinYears ? `(혼인 ${r.extra.marriedWithinYears}년 이내)` : ''}`, r.extra.studentOnly && '대학생·취업준비생',
     r.extra.householderOnly && '세대주',
   ].filter(Boolean);
   if (extra.length) lines.push(['기타', extra.join(', ')]);

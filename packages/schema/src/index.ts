@@ -15,6 +15,7 @@ export const ruleExtra = z
     marriedOnly: z.boolean().optional(),     // 기혼(신혼)만
     allowEngaged: z.boolean().optional(),    // 기혼만일 때 예비신혼부부(입주 전 혼인 예정)도 허용
     householderOnly: z.boolean().optional(), // 세대주만
+    marriedWithinYears: z.number().int().min(1).max(20).optional(), // 기혼만일 때 혼인 기간 N년 이내(신혼부부 7년 등)
   })
   .strict();
 export type RuleExtra = z.infer<typeof ruleExtra>;
@@ -52,6 +53,9 @@ export const profile = z.object({
   carBand: z.string().optional(),
   isStudent: z.boolean().optional(),
   isMarried: z.boolean().optional(),
+  /** 혼인 신고 연·월(기혼일 때만). 신혼부부 '혼인 N년 이내' 판정용 */
+  marriageYear: z.number().int().min(1970).max(2100).optional(),
+  marriageMonth: z.number().int().min(1).max(12).optional(),
 });
 export type Profile = z.infer<typeof profile>;
 
