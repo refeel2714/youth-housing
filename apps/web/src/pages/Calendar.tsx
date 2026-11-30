@@ -3,7 +3,7 @@ import type { CalendarItem, NoticeSummary } from '@yh/schema/constants';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import { DiagnoseButton, Empty, ErrorState, FilterBar, KindDot, KindLabel, Loading, SettingsLink, StatusBadge, VerdictBadge, WatchBadge } from '../components/ui';
+import { DiagnoseButton, Empty, ErrorState, FilterBar, KindLabel, Loading, SettingsLink, StatusBadge, VerdictBadge, WatchBadge } from '../components/ui';
 import { addMonths, eachDate, fmtDate, fmtMonth, isMonth, monthGrid, todayKst } from '../lib/dates';
 import { useFilter } from '../lib/filter';
 import { fmtSchedule } from '../lib/format';
@@ -13,15 +13,11 @@ import { hasWatchedHousing, useWatch, watchMarkOf, type WatchState } from '../wa
 import { NoticeCard } from './NoticeList';
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
-const MAX_DOTS = 3;
-
-/** 날짜 칸 음영 단계: 그날 걸린 공고 수. 범례(ShadeLegend)와 같이 고친다 */
-const SHADE_STEPS = [
-  { min: 1, label: '1~2건' },
-  { min: 3, label: '3~5건' },
-  { min: 6, label: '6건 이상' },
+/** 달력 칸에는 접수 시작·마감만 건수로 적는다. 나머지 일정(공고·서류·발표 등)은 날짜를 누르면 나온다 */
+const CELL_KINDS = [
+  { kind: 'apply_start', label: '시작' },
+  { kind: 'apply_end', label: '마감' },
 ] as const;
-const shadeOf = (count: number) => SHADE_STEPS.reduce((lv, s, i) => (count >= s.min ? i + 1 : lv), 0);
 
 export function Calendar() {
   const today = todayKst();
@@ -92,25 +88,24 @@ export function Calendar() {
           {WEEK.map((w, i) => <div key={w} className={`cal-wd wd-${i}`} role="columnheader">{w}</div>)}
           {monthGrid(month).flat().map(({ date, inMonth }, i) => {
             const items = byDate.get(date) ?? [];
-            const kinds = [...new Set(items.map(it => it.kind))];
-            const notices = new Set(items.map(it => it.noticeId)).size;
-            const shade = shadeOf(notices);
+            const counts = CELL_KINDS.map(c => ({
+              ...c, n: new Set(items.filter(it => it.kind === c.kind).map(it => it.noticeId)).size,
+            }));
             const watched = !watchOn && items.some(it => watchMarkOf(watch, { id: it.noticeId, complexIds: it.complexIds }));
             return (
               <button
                 key={date}
                 type="button"
                 role="gridcell"
-                className={`cal-cell wd-${i % 7} shade-${shade}${inMonth ? '' : ' out'}${date === today ? ' today' : ''}${watched ? ' has-watch' : ''}`}
+                className={`cal-cell wd-${i % 7}${inMonth ? '' : ' out'}${date === today ? ' today' : ''}${watched ? ' has-watch' : ''}`}
                 aria-selected={date === selected}
-                aria-label={`${fmtDate(date)} 공고 ${notices}건${watched ? ', 관심 주택 일정 있음' : ''}`}
+                aria-label={`${fmtDate(date)}${counts.map(c => (c.n ? ` 접수 ${c.label} ${c.n}건` : '')).join(',')} 일정 ${items.length}개${watched ? ', 관심 주택 일정 있음' : ''}`}
                 disabled={!inMonth}
                 onClick={() => go({ date: date === selected ? null : date })}
               >
                 <span className="cal-day">{Number(date.slice(8))}</span>
-                <span className="cal-dots">
-                  {kinds.slice(0, MAX_DOTS).map(k => <KindDot key={k} kind={k} />)}
-                  {kinds.length > MAX_DOTS && <span className="more">+</span>}
+                <span className="cal-tags" aria-hidden>
+                  {counts.map(c => c.n > 0 && <span key={c.kind} className={`cal-tag kind-${c.kind}`}>{c.label} {c.n}</span>)}
                 </span>
               </button>
             );
@@ -239,26 +234,12 @@ function NoWatch() {
 }
 
 function Legend({ watchOn }: { watchOn: boolean }) {
-  const kinds = ['apply_start', 'apply_end', 'doc_submit', 'winner', 'contract', 'announce'] as const;
   return (
-    <div className="cal-legend">
-      <div className="shade-legend" aria-label="칸 색 설명">
-        <span className="legend-title">칸 색</span>
-        <span>그날 일정이 있는 공고 수</span>
-        <ul>
-          {SHADE_STEPS.map((s, i) => (
-            <li key={s.min}><span className={`swatch shade-${i + 1}`} aria-hidden />{s.label}</li>
-          ))}
-        </ul>
-      </div>
-      <div className="dot-legend" aria-label="점 색 설명">
-        <span className="legend-title">점 색</span>
-        <ul className="legend">
-          {kinds.map(k => <li key={k}><KindLabel kind={k} /></li>)}
-          <li className="legend-today">오늘</li>
-          {!watchOn && <li className="legend-watch">관심 주택 일정</li>}
-        </ul>
-      </div>
-    </div>
+    <ul className="cal-legend" aria-label="달력 설명">
+      <li><span className="cal-tag kind-apply_start">시작 3</span> 그날 접수를 시작하는 공고 3건</li>
+      <li><span className="cal-tag kind-apply_end">마감 2</span> 그날 접수를 마감하는 공고 2건</li>
+      {!watchOn && <li><span className="legend-star" aria-hidden>★</span> 관심 공고·관심 단지 일정이 있는 날</li>}
+      <li className="muted">날짜를 누르면 공고일·서류 제출·당첨 발표 등 그날 일정을 모두 볼 수 있어요.</li>
+    </ul>
   );
 }
