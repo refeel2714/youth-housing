@@ -35,6 +35,7 @@ DB: `supabase link` 후 `supabase db push`, 시드는 처음 한 번 `psql "$DIR
 | `GET /api/calendar?month=YYYY-MM&regions=&types=` | 그 달(KST)에 걸친 일정. 여러 날 일정은 걸친 달마다 나온다 |
 | `GET /api/notices?status=open,upcoming&regions=&types=&ids=&q=&limit=&cursor=` | 접수 중(마감 임박순) → 예정(시작 빠른순) → 마감. `ids`는 관심 공고(최대 100개) |
 | `GET /api/notices/:id` | 일정·공급 세대·자격 규칙·소득 기준표 |
+| `GET /api/complexes/:id` | 단지 정보 + 화면에 나오는 이 단지 공고(최근 게시 순). 보이는 공고가 없으면 404 |
 | `GET /api/regions` | 지역 목록 |
 | `POST /api/feeds` | 캘린더 구독 만들기 `{ noticeIds, regionCodes, alarmDays }` → `{ token, key, url }` (같은 IP 한 시간 20번) |
 | `PUT·DELETE /api/feeds/:token` | `Authorization: Bearer <key>`로 목록 갈아 끼우기·구독 끊기 |
@@ -86,6 +87,7 @@ pnpm --filter @yh/collector start         # DATABASE_URL 에 적재, sources.las
 
 - 소스: `LH_API`(LH 분양임대공고 API, 서울·경기·인천 임대 중 청년 관련 유형), `SEOUL_HOUSING`(서울주거포털 청년안심주택 모집공고).
 - 공고는 `(source_id, external_id)`로 upsert. 새 공고·본문이 바뀐 미검수 공고는 `parse_status='pending'`으로 검수 대기열에 들어가고, 본문의 "■ 라벨 : 날짜" 줄에서 뽑은 일정이 `schedules`에 들어간다. 검수 완료 공고는 상태와 본문만 갱신하고 일정은 건드리지 않는다(본문 해시가 승인 때와 다르면 검수 화면 "다시 확인"). 미검수 공고도 본문이 그대로면 상태만 바꿔 검수 화면 임시 저장을 덮지 않는다.
+- 단지: LH 는 상세 응답 `dsSbd`(단지명·주소·세대수·면적·입주 예정), 서울주거포털은 민간 공고 제목("OO역 단지명")과 본문 "주택위치" 줄로 `complexes`를 (지역, 비교용 이름)으로 upsert 하고 `notice_complexes`로 잇는다. 서울은 최초 모집공고 찾기와 같은 `complexKey`라 회차가 달라도 한 단지로 묶인다. 공공임대(여러 단지 일괄) 공고는 단지를 만들지 않는다. 단지 연결은 검수 완료 공고도 수집 때마다 맞춘다(마이그레이션 `20261130020000_notice_complexes.sql` 필요).
 - 국내 공공 사이트는 해외 IP를 막을 수 있으므로 수집기는 국내에서 도는 곳(PC 등)에서 실행해도 된다.
 - DB 통합 테스트: 마이그레이션·시드를 넣은 DB를 `TEST_DATABASE_URL`로 주면 `test/*.db.test.ts`가 돈다.
 

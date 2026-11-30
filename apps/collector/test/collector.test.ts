@@ -7,7 +7,8 @@ import { extractSchedules } from '../src/lib/schedule-text.js';
 import { parseSeedRegions } from '../src/lib/seed-regions.js';
 import { statusFromSchedules } from '../src/lib/status.js';
 import { datasets, detailToText, housingTypeOf, isYouthRelevant, schedulesFromDetail, toNotice as lhToNotice } from '../src/sources/lh-api.js';
-import { parseAttachments, toNotice, type SeoulListResponse } from '../src/sources/seoul-housing.js';
+import { addressOf, parseAttachments, toNotice, type SeoulListResponse } from '../src/sources/seoul-housing.js';
+import { lhComplexes, seoulComplex, seoulComplexName } from '../src/lib/complex.js';
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const seedSql = readFileSync(new URL('../../../supabase/seed.sql', import.meta.url), 'utf8');
@@ -205,5 +206,48 @@ describe('LH 상세 일정(활용가이드 예제)', () => {
     const n = lhToNotice(listRow, [], { regions, now: new Date('2017-01-03T12:00:00+09:00') });
     expect(n.schedules.map(s => s.kind)).toEqual(['announce', 'apply_end']);
     expect(n.regionCodes).toEqual(['41000']);
+  });
+});
+
+describe('단지', () => {
+  it('LH 상세 dsSbd → 단지(주소로 시군구, 세대수·면적·입주 예정)', () => {
+    const detail = JSON.parse(fixture('lh-detail-062.json'));
+    const ds = datasets(detail);
+    const cs = lhComplexes(ds.dsSbd ?? [], regions);
+    expect(cs.map(c => [c.name, c.regionCode, c.households, c.areaRange, c.moveIn])).toEqual([
+      ['오산세교 A-6BL 국민임대주택', regions.resolveAddress('경기도 오산시')[0], 736, '36.42~59.9', '2015.10'],
+      ['인천청라 A25BL 국민임대', regions.resolveAddress('인천광역시 서구')[0], 1255, '36.66~59.95', '2011.09'],
+    ]);
+    expect(cs[0]!.address).toBe('경기도 오산시 여계산로 10 (금암마을휴먼시아7단지아파트)');
+    expect(cs[0]!.nameNorm).toBe('오산세교a6bl국민임대주택');
+  });
+
+  it('LH 상세를 못 받으면 단지 연결을 건드리지 않는다(undefined)', () => {
+    const row = { PAN_ID: '1', PAN_NM: '행복주택', AIS_TP_CD_NM: '행복주택', CNP_CD_NM: '서울특별시', PAN_DT: '20261101' };
+    expect(lhToNotice(row, [], { regions, now: new Date('2026-11-30T00:00:00Z') }).complexes).toBeUndefined();
+  });
+
+  it('서울 제목 → 단지 이름, 공공 공고는 단지 없음', () => {
+    expect(seoulComplexName('[민간임대] 가좌역 스타타워 입주자 추가모집공고')).toBe('가좌역 스타타워');
+    expect(seoulComplexName('[민간임대] 천호역 천호한강청년주택 추가모집공고')).toBe('천호역 천호한강청년주택');
+    expect(seoulComplexName('[민간임대] 동대문역사문화공원역 166타워 추가모집공고(수정)')).toBe('동대문역사문화공원역 166타워');
+    expect(seoulComplexName('[민간임대] 태릉입구역 와이엔타워 예비자 추가모집공고')).toBe('태릉입구역 와이엔타워');
+    expect(seoulComplexName('[민간임대] 종암경찰서역(예정) 라온프라이빗 종암 최초모집공고')).toBe('종암경찰서역(예정) 라온프라이빗 종암');
+    expect(seoulComplexName('[공공임대] 2026년 2차 청년안심주택 모집공고')).toBeNull();
+  });
+
+  it('서울 민간 공고 → 단지(구 코드, 주소, 사업자, 역). 회차가 달라도 비교용 이름이 같다', () => {
+    const n = toNotice(priv!, [], { regions, now: new Date('2026-11-30T00:00:00Z') });
+    expect(n.complexes).toHaveLength(1);
+    const c = n.complexes![0]!;
+    expect(c).toMatchObject({ name: '회기역 하트리움', address: '서울특별시 동대문구 망우로 46', operator: '(주)두진', station: '회기역' });
+    expect(c.regionCode).toBe(regions.resolveAddress('서울특별시 동대문구')[0]);
+    expect(seoulComplex('[민간임대] 회기역 하트리움 최초모집공고', [c.regionCode], null, null)!.nameNorm).toBe(c.nameNorm);
+    expect(toNotice(pub!, [], { regions, now: new Date('2026-11-30T00:00:00Z') }).complexes).toEqual([]);
+  });
+
+  it('위치 줄에서 주소만', () => {
+    expect(addressOf('■주택위치 : 서울특별시 동대문구 망우로 46 (1호선 회기역)')).toBe('서울특별시 동대문구 망우로 46');
+    expect(addressOf('위치: 역에서 5분')).toBeNull();
   });
 });

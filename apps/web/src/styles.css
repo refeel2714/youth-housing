@@ -199,7 +199,7 @@ tr:last-child td { border-bottom: 0; }
 .rule + .rule { margin-top: 18px; }
 .rule-group { font-weight: 600; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 .rule dl { margin: 0 0 10px; display: grid; gap: 6px; }
-.rule dl div { display: grid; grid-template-columns: 64px 1fr; gap: 8px; font-size: 14px; }
+.rule dl div { display: grid; grid-template-columns: 72px 1fr; gap: 8px; font-size: 14px; }
 .rule dt { color: var(--muted); }
 .rule dd { margin: 0; }
 .disclaimer { margin-top: 24px; line-height: 1.5; }
@@ -317,3 +317,5 @@ tr:last-child td { border-bottom: 0; }
 .day-head h2 { margin: 0; padding: 0; border: 0; }
 .day-head .head-link { border: 0; background: none; cursor: pointer; }
 .cal-overview .result-section.past h2 { color: var(--sub); }
+.complex-links { list-style: none; margin: 0; padding: 0; }
+.complex-links > li:last-child .list-item { border-bottom: 0; }

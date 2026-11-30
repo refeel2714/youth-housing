@@ -6,7 +6,7 @@
 // PUBLIC_SHOW_UNVERIFIED=1 이면 반려 말고 전부 보여 준다(개발·수집 결과 확인용, 운영 금지).
 import type { Sql } from '@yh/db';
 import type {
-  CalendarItem, EligibilityBundleResponse, EligibilityRule, HousingType, IncomeStandard, NoticeDetail, NoticeStatus,
+  CalendarItem, ComplexDetail, ComplexRef, EligibilityBundleResponse, EligibilityRule, HousingType, IncomeStandard, NoticeDetail, NoticeStatus,
   NoticeSummary, NoticeUnitView, RegionView, ScheduleView,
 } from '@yh/schema';
 
@@ -185,7 +185,7 @@ export async function getNotice(sql: Sql, id: string, v: Visibility): Promise<No
   const [row] = await sql<SummaryRow[]>`${summarySelect(sql)} where n.id = ${id} and ${visible(sql, f)}`;
   if (!row) return null;
 
-  const [schedules, units, rules] = await Promise.all([
+  const [schedules, units, rules, complexes] = await Promise.all([
     sql<ScheduleRow[]>`
       select s.id, s.kind, s.seq, s.starts_at, s.ends_at, s.all_day, s.note,
              ${kstDate(sql, 's.starts_at')} as start_date,
@@ -202,6 +202,11 @@ export async function getNotice(sql: Sql, id: string, v: Visibility): Promise<No
       where u.notice_id = ${id}
       order by c.name nulls last, u.target_group, u.area_m2 nulls last, u.unit_type`,
     rulesFor(sql, [id]),
+    sql<ComplexRow[]>`
+      select c.id, c.name, c.address, c.nearest_station, nc.area_range, nc.households, nc.move_in
+      from notice_complexes nc join complexes c on c.id = nc.complex_id
+      where nc.notice_id = ${id}
+      order by c.name`,
   ]);
 
   const ruleViews = rules.map(r => r.rule);
@@ -210,6 +215,7 @@ export async function getNotice(sql: Sql, id: string, v: Visibility): Promise<No
   return {
     ...summaryView(row),
     schedules: schedules.map(scheduleView),
+    complexes: complexes.map(complexRef),
     units: units.map(u => ({
       id: u.id, targetGroup: u.target_group, unitType: u.unit_type, areaM2: num(u.area_m2),
       deposit: num(u.deposit), monthlyRent: num(u.monthly_rent), supplyCount: u.supply_count, note: u.note,
@@ -223,6 +229,44 @@ export async function getNotice(sql: Sql, id: string, v: Visibility): Promise<No
 }
 
 const num = (v: string | null) => (v === null ? null : Number(v));
+
+interface ComplexRow {
+  id: string; name: string; address: string | null; nearest_station: string | null;
+  area_range: string | null; households: number | null; move_in: string | null;
+}
+const complexRef = (c: ComplexRow): ComplexRef => ({
+  id: c.id, name: c.name, address: c.address, nearestStation: c.nearest_station,
+  areaRange: c.area_range, households: c.households, moveIn: c.move_in,
+});
+
+/** 단지 상세. 화면에 나오는 공고가 하나도 없는 단지는 null(내린 공고·미검수 공고만 있는 단지를 숨김) */
+export async function getComplex(sql: Sql, id: string, v: Visibility): Promise<ComplexDetail | null> {
+  const f: PublicFilter = { regions: null, types: null, ...v };
+  const notices = await sql<SummaryRow[]>`
+    ${summarySelect(sql)}
+    where n.id in (select notice_id from notice_complexes where complex_id = ${id})
+      and ${visible(sql, f)}
+    order by n.published_at desc nulls last, n.id`;
+  if (notices.length === 0) return null;
+  const [c] = await sql<(ComplexRow & { operator: string | null; housing_type: HousingType; region_name: string })[]>`
+    select c.id, c.name, c.address, c.nearest_station, c.operator, c.housing_type,
+           coalesce(r.sigungu, r.sido) as region_name,
+           nc.area_range, nc.households, nc.move_in
+    from complexes c
+    join regions r on r.code = c.region_code
+    left join lateral (
+      select x.area_range, x.households, x.move_in
+      from notice_complexes x join notices n on n.id = x.notice_id
+      where x.complex_id = c.id and (x.area_range is not null or x.households is not null or x.move_in is not null)
+      order by n.published_at desc nulls last limit 1
+    ) nc on true
+    where c.id = ${id}`;
+  if (!c) return null;
+  return {
+    ...complexRef(c), operator: c.operator, housingType: c.housing_type, regionName: c.region_name,
+    notices: notices.map(summaryView),
+  };
+}
 
 interface RuleRow {
   notice_id: string;

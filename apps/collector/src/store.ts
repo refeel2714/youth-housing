@@ -2,8 +2,10 @@
 // - 검수 완료(verified) 공고: 상태(status)만 갱신. 본문이 바뀌면 raw_text·content_hash 만 바꾸고
 //   content_hash ≠ verified_content_hash 가 되어 검수 화면 "다시 확인"에 뜬다(일정·규칙은 손대지 않음).
 // - 그 외: 본문이 바뀌면 parse_status 를 pending 으로 되돌리고 일정을 다시 넣는다. 본문이 그대로면 상태만 바꾼다.
+// - 단지(complexes)·공고 연결(notice_complexes)은 모든 공고에서 수집 결과로 맞춘다.
 import { createHash } from 'node:crypto';
 import type { Sql } from '@yh/db';
+import type postgres from 'postgres';
 import type { RegionRow } from './lib/regions.js';
 import type { CollectedNotice, SourceCode } from './sources/types.js';
 
@@ -50,6 +52,7 @@ export async function saveNotice(sql: Sql, sourceId: number, n: CollectedNotice)
 
     let noticeId: string;
     let result: SaveResult;
+    let replaceSchedules = true;
 
     if (!cur) {
       const [row] = await tx<{ id: string }[]>`
@@ -61,31 +64,45 @@ export async function saveNotice(sql: Sql, sourceId: number, n: CollectedNotice)
       noticeId = row!.id;
       result = 'inserted';
     } else if (cur.parse_status === 'verified') {
+      noticeId = cur.id;
+      replaceSchedules = false;
       const changed = cur.content_hash !== hash;
-      if (!changed && cur.status === n.status) return 'unchanged';
-      await tx`
-        update notices set status = ${n.status}
-          ${changed ? tx`, raw_text = ${n.rawText}, content_hash = ${hash}` : tx``}
-        where id = ${cur.id}`;
-      return 'updated';
+      if (!changed && cur.status === n.status) {
+        result = 'unchanged';
+      } else {
+        await tx`
+          update notices set status = ${n.status}
+            ${changed ? tx`, raw_text = ${n.rawText}, content_hash = ${hash}` : tx``}
+          where id = ${cur.id}`;
+        result = 'updated';
+      }
     } else {
+      noticeId = cur.id;
       const changed = cur.content_hash !== hash;
-      if (!changed && cur.status === n.status) return 'unchanged';
       if (!changed) {
         // 본문이 그대로면 상태만 바꾼다(검수 화면에서 임시 저장한 제목·지역 등을 덮지 않게)
-        await tx`update notices set status = ${n.status} where id = ${cur.id}`;
-        return 'updated';
+        replaceSchedules = false;
+        if (cur.status === n.status) {
+          result = 'unchanged';
+        } else {
+          await tx`update notices set status = ${n.status} where id = ${cur.id}`;
+          result = 'updated';
+        }
+      } else {
+        await tx`
+          update notices set
+            title = ${n.title}, housing_type = ${n.housingType}, url_original = ${n.urlOriginal},
+            url_apply = ${n.urlApply}, published_at = ${n.publishedAt}, status = ${n.status},
+            region_codes = ${n.regionCodes}, raw_text = ${n.rawText}, content_hash = ${hash}
+            ${cur.parse_status !== 'rejected' ? tx`, parse_status = 'pending'` : tx``}
+          where id = ${cur.id}`;
+        result = 'updated';
       }
-      await tx`
-        update notices set
-          title = ${n.title}, housing_type = ${n.housingType}, url_original = ${n.urlOriginal},
-          url_apply = ${n.urlApply}, published_at = ${n.publishedAt}, status = ${n.status},
-          region_codes = ${n.regionCodes}, raw_text = ${n.rawText}, content_hash = ${hash}
-          ${cur.parse_status !== 'rejected' ? tx`, parse_status = 'pending'` : tx``}
-        where id = ${cur.id}`;
-      noticeId = cur.id;
-      result = 'updated';
     }
+
+    // 단지 연결은 검수 여부와 상관없이 수집 결과로 맞춘다(이미 있는 공고도 다음 수집 때 채워진다)
+    if (n.complexes) await saveComplexes(tx, noticeId, n);
+    if (!replaceSchedules) return result;
 
     // 미검수 공고의 일정은 수집 결과로 맞춘다(알림은 verified 공고에만 생기므로 지워도 안전)
     const rows = withSeq(n);
@@ -104,4 +121,31 @@ export async function saveNotice(sql: Sql, sourceId: number, n: CollectedNotice)
         and not ((kind::text || ':' || seq::text) = any(${keep}::text[]))`;
     return result;
   });
+}
+
+/**
+ * 단지 upsert((지역, 비교용 이름)이 같으면 같은 단지) + 공고 연결을 수집 결과로 맞춘다.
+ * 이름·주소·운영사는 새로 받은 값으로(비어 있으면 기존 값 유지).
+ */
+async function saveComplexes(tx: postgres.TransactionSql, noticeId: string, n: CollectedNotice): Promise<void> {
+  const ids: string[] = [];
+  for (const c of n.complexes ?? []) {
+    const [row] = await tx<{ id: string }[]>`
+      insert into complexes (name, name_norm, operator, housing_type, region_code, address, nearest_station)
+      values (${c.name}, ${c.nameNorm}, ${c.operator}, ${n.housingType}, ${c.regionCode}, ${c.address}, ${c.station})
+      on conflict (region_code, name_norm) do update set
+        name = excluded.name,
+        operator = coalesce(excluded.operator, complexes.operator),
+        address = coalesce(excluded.address, complexes.address),
+        nearest_station = coalesce(excluded.nearest_station, complexes.nearest_station)
+      returning id`;
+    if (!row || ids.includes(row.id)) continue;
+    ids.push(row.id);
+    await tx`
+      insert into notice_complexes (notice_id, complex_id, area_range, households, move_in)
+      values (${noticeId}, ${row.id}, ${c.areaRange}, ${c.households}, ${c.moveIn})
+      on conflict (notice_id, complex_id) do update set
+        area_range = excluded.area_range, households = excluded.households, move_in = excluded.move_in`;
+  }
+  await tx`delete from notice_complexes where notice_id = ${noticeId} and not (complex_id = any(${ids}::uuid[]))`;
 }

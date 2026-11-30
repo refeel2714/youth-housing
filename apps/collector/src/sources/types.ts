@@ -14,6 +14,21 @@ export interface CollectedSchedule {
   note: string | null;   // 원문 라벨
 }
 
+/** 공고에 나온 단지. 수집기가 complexes 에 (지역, 비교용 이름)으로 upsert 하고 notice_complexes 로 잇는다 */
+export interface CollectedComplex {
+  name: string;
+  /** 같은 단지인지 비교하는 이름(공백·괄호 등 뺀 것) */
+  nameNorm: string;
+  regionCode: string;        // 시군구(없으면 시도) 코드
+  address: string | null;
+  operator: string | null;
+  areaRange: string | null;
+  households: number | null;
+  moveIn: string | null;
+  /** 가까운 역(서울 공고 제목 앞 "OO역") */
+  station: string | null;
+}
+
 export interface CollectedNotice {
   externalId: string;
   title: string;
@@ -25,6 +40,8 @@ export interface CollectedNotice {
   regionCodes: string[];
   rawText: string;
   schedules: CollectedSchedule[];
+  /** 공고의 단지들. undefined 면 단지 연결을 건드리지 않는다 */
+  complexes?: CollectedComplex[];
 }
 
 export interface SourceContext {

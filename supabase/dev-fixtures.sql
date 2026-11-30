@@ -95,6 +95,16 @@ from (values
 join notices n on n.external_id = v.ext
 join complexes c on c.name = v.cname;
 
+-- 공고 ↔ 단지(단지 상세 화면용)
+insert into notice_complexes (notice_id, complex_id, area_range, households, move_in)
+select n.id, c.id, v.area, v.hh, v.mv
+from (values
+  ('DEV-001', '[예시] 청량리역 청년주택', '16.5~36', 70,  '2027.03'),
+  ('DEV-003', '[예시] 영통 행복주택',     '16~26',   420, null)
+) as v(ext, cname, area, hh, mv)
+join notices n on n.external_id = v.ext
+join complexes c on c.name = v.cname;
+
 -- 자격 규칙. 숫자는 화면·30초 진단 확인용 예시값(실제 공고 기준 아님). DEV-005·006 은 규칙 없음(정리 전)
 insert into eligibility_rules (notice_id, target_group, age_min, age_max, age_ref_date, homeless_scope,
                                income_basis, income_year, income_pct_by_household, asset_max, car_value_max,

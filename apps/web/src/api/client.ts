@@ -1,6 +1,6 @@
 // API fetch 래퍼. 웹은 같은 출처(VITE_API_BASE 비움), 토스 미니앱은 API 전체 주소를 넣어 빌드한다.
 import type {
-  CalendarResponse, EligibilityBundleResponse, FeedCreated, FeedSelection, HousingType, NoticeDetail, NoticeListResponse,
+  CalendarResponse, ComplexDetail, EligibilityBundleResponse, FeedCreated, FeedSelection, HousingType, NoticeDetail, NoticeListResponse,
   NoticeStatus, RegionView,
 } from '@yh/schema/constants';
 
@@ -50,6 +50,7 @@ export const api = {
   eligibility: (signal?: AbortSignal) => get<EligibilityBundleResponse>('/eligibility', {}, signal),
   regions: (signal?: AbortSignal) => get<{ items: RegionView[] }>('/regions', {}, signal),
   notice: (id: string, signal?: AbortSignal) => get<NoticeDetail>(`/notices/${encodeURIComponent(id)}`, {}, signal),
+  complex: (id: string, signal?: AbortSignal) => get<ComplexDetail>(`/complexes/${encodeURIComponent(id)}`, {}, signal),
   /** 캘린더 구독. key 는 만들 때 한 번만 받고 기기에 둔다 */
   createFeed: (sel: FeedSelection) => send<FeedCreated>('POST', '/feeds', sel),
   updateFeed: (token: string, key: string, sel: FeedSelection) => send<void>('PUT', `/feeds/${token}`, sel, key),
