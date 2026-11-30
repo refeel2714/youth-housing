@@ -105,3 +105,36 @@ pnpm --filter @yh/collector parse -- --dry-run         # DB 에 쓰지 않고 �
 - 판정: 자동 정리 규칙도 검수 규칙과 같은 기준으로 지원 가능/어려움을 낸다. 앱은 "공고 본문에서 자동 정리한 조건"이라고 같이 보여 준다.
 - 검수 화면에서 저장하면 `parsed_hash`에 그 본문 해시가 남아, 본문이 바뀌기 전까지 자동 정리가 고친 조건을 덮지 않는다. "다시 자동 정리" 버튼은 `parsed_hash`를 비워 다음 실행 때 다시 정리한다.
 - 값 검사(`parse/convert.ts`): 날짜 형식, 나이 10~80, 금액이 만원 단위로 잘못 옮겨진 경우, 거주 요건 지역을 코드로 못 바꾼 규칙, 불완전한 소득 기준은 버리고 경고를 `notice_parses.output.warnings`에 남긴다(검수 화면 "자동 정리 결과").
+
+## 배포 (Fly.io)
+
+API 서버 이미지 하나가 웹 화면(`apps/web/dist`)까지 같이 내려줍니다. 웹과 API 가 같은 출처라 `VITE_API_BASE` 는 비워 둡니다.
+
+처음 한 번:
+
+```sh
+fly auth login
+fly launch --no-deploy --copy-config --name <앱이름> --region nrt   # fly.toml 의 app 이름이 바뀜
+fly secrets set DATABASE_URL=... SESSION_SECRET=... ADMIN_PASSWORD=... APP_ORIGIN=https://<도메인> PUBLIC_BASE_URL=https://<도메인>
+fly deploy
+```
+
+- DB 마이그레이션은 배포와 따로, 사람이 확인한 뒤 Supabase 에 적용합니다(`supabase db push` 또는 SQL Editor).
+- GitHub 저장소 시크릿에 `FLY_API_TOKEN`(`fly tokens create deploy`)을 넣으면 main 머지 때 CI 통과 후 자동 배포됩니다. 없으면 배포 단계만 건너뜁니다.
+- CI 는 PR 마다 Postgres 16 에 마이그레이션·시드를 적용하고 타입 체크, 전체 테스트(DB 테스트 포함), 웹·토스 빌드, Docker 이미지 빌드·기동을 확인합니다.
+
+수집기는 같은 이미지를 예약 머신으로 돌립니다. 국내 공공 사이트가 Fly 도쿄 IP 를 막는지 먼저 한 번 확인하세요.
+
+```sh
+# 이미지 주소는 `fly image show` 로 확인(registry.fly.io/<앱이름>:deployment-...)
+IMAGE=registry.fly.io/<앱이름>:<태그>
+# 한 번 시험 실행(로그로 LH·서울주거포털 응답 확인)
+fly machine run "$IMAGE" --region nrt --rm -e COLLECT_SOURCES=LH_API,SEOUL_HOUSING \
+  sh -c 'cd apps/collector && exec node_modules/.bin/tsx src/run.ts'
+# 문제없으면 매일 실행
+fly machine run "$IMAGE" --region nrt --schedule daily \
+  sh -c 'cd apps/collector && exec node_modules/.bin/tsx src/run.ts'
+```
+
+수집기 머신도 `DATABASE_URL`, `LH_API_KEY`, `ANTHROPIC_API_KEY` 가 필요합니다(`fly secrets` 는 앱 머신에 함께 들어감). 막히면 PC 작업 스케줄러나 국내 클라우드에서 `pnpm --filter @yh/collector start` 를 돌리면 됩니다.
+

@@ -1,0 +1,33 @@
+# Fly.io 설정. app 이름은 `fly launch --no-deploy` 때 정한 이름으로 바꾼다.
+# 비밀값(DATABASE_URL, SESSION_SECRET, ADMIN_PASSWORD 등)은 `fly secrets set` 으로만 넣는다.
+app = "youth-housing"
+primary_region = "nrt"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "8080"
+  AUTO_PUBLISH = "all"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # 알림 발송 루프를 붙이기 전까지는 요청이 없으면 멈춰도 된다.
+  # 발송 루프를 넣을 때 min_machines_running = 1 로 올릴 것.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
