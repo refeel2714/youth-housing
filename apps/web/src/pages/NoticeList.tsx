@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { NoticeVerdict } from '@yh/eligibility';
-import { Empty, ErrorState, FilterBar, StatusBadge, TypeBadge, VerdictBadge } from '../components/ui';
+import { DiagnoseButton, Empty, ErrorState, FilterBar, StatusBadge, TypeBadge, VerdictBadge } from '../components/ui';
 import { daysUntil, ddayLabel, todayKst } from '../lib/dates';
 import { useFilter } from '../lib/filter';
 import { fmtSchedule } from '../lib/format';
@@ -72,6 +72,7 @@ export function NoticeList() {
       <header className="page-head">
         <h1>공고</h1>
       </header>
+      <DiagnoseButton />
       <form className="search" role="search" onSubmit={e => { e.preventDefault(); setParam('q', draft.trim()); }}>
         <input
           type="search"
