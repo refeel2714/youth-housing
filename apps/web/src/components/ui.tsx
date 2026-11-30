@@ -51,14 +51,29 @@ export function FilterBar({ f }: { f: ReturnType<typeof useFilter> }) {
   );
 }
 
-/** 30초 진단을 했으면 '내 조건 맞춤' 켜고 끄기, 안 했으면 진단으로 가는 칩 */
+/** 30초 진단을 했으면 '내 조건 맞춤' 켜고 끄기. 진단 전이면 칩을 두지 않는다(진단은 DiagnoseButton) */
 function MineChip({ f }: { f: ReturnType<typeof useFilter> }) {
   const profile = useProfile();
-  if (!profile) return <Link to="/diagnose" className="chip chip-cta">30초 자격 진단</Link>;
+  if (!profile) return null;
   return (
     <button type="button" className="chip chip-mine" aria-pressed={f.mine} onClick={() => f.setMine(!f.mine)}>
       {f.mine ? '✓ ' : ''}내 조건 맞춤
     </button>
+  );
+}
+
+/** 조회 조건(필터)과 따로 두는 30초 자격 진단 버튼. 진단했으면 결과로 간다 */
+export function DiagnoseButton() {
+  const profile = useProfile();
+  return (
+    <Link to={profile ? '/diagnose/result' : '/diagnose'} className="diagnose-btn">
+      <svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" /><path d="m15.5 11.5 1.5 1.5 3-3" /></svg>
+      <span className="diagnose-btn-text">
+        <strong>{profile ? '내 자격 진단 결과' : '30초 자격 진단'}</strong>
+        <span>{profile ? '내 조건으로 지원할 수 있는 공고 보기' : '나이·소득·자산으로 지원할 수 있는 공고 찾기'}</span>
+      </span>
+      <span aria-hidden className="chev">›</span>
+    </Link>
   );
 }
 
