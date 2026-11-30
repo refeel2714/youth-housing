@@ -67,6 +67,23 @@ describe.skipIf(!url)('calendar feeds (DB)', () => {
     expect(row!.last_fetched_at).not.toBeNull();
   });
 
+  it('관심 단지는 그 단지 공고의 공고일·접수 시작·마감', async () => {
+    const [c] = await sql<{ id: string }[]>`select id from complexes where name = '[예시] 영통 행복주택'`;
+    const feed = await create({ complexIds: [c!.id.toUpperCase()] });
+    const body = await ics(feed.token);
+    expect(body).toMatch(/SUMMARY:\[공고\] \[예시\] 수원영통/);
+    expect(body).toMatch(/SUMMARY:\[접수 시작\] \[예시\] 수원영통/);
+    expect(body).toMatch(/SUMMARY:\[접수 마감\] \[예시\] 수원영통/);
+    expect(body).not.toMatch(/SUMMARY:\[서류 제출\] \[예시\] 수원영통/);
+    expect(body).not.toContain('동대문구');
+    const [row] = await sql<{ complex_ids: string[] }[]>`select complex_ids from calendar_feeds where token = ${feed.token}`;
+    expect(row!.complex_ids).toEqual([c!.id]);
+    // 예전 앱처럼 complexIds 없이 고치면 빈 목록
+    expect((await send('PUT', `/api/feeds/${feed.token}`, { noticeIds: [] }, feed.key)).status).toBe(204);
+    expect(await ics(feed.token)).not.toContain('수원영통');
+    expect((await send('POST', '/api/feeds', { complexIds: ['not-a-uuid'] })).status).toBe(400);
+  });
+
   it('키로만 수정·삭제, 수정하면 다음 받기부터 반영', async () => {
     const feed = await create({ noticeIds: [ids['DEV-001']] });
     expect((await send('PUT', `/api/feeds/${feed.token}`, { noticeIds: [ids['DEV-002']] }, 'wrong-key-wrong-key-wrong')).status).toBe(404);

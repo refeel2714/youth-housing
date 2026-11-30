@@ -1,13 +1,14 @@
-// 관심: 관심 공고, 관심 지역, 캘린더 구독. 전부 이 기기에 저장되고 로그인은 필요 없다.
+// 관심: 관심 공고, 관심 단지, 관심 지역, 캘린더 구독. 전부 이 기기에 저장되고 로그인은 필요 없다.
 import type { NoticeSummary, RegionView } from '@yh/schema/constants';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { platform } from '@platform';
 import { api } from '../api/client';
 import { Empty, ErrorState, Loading, SettingsLink } from '../components/ui';
 import { SIDO_OPTIONS } from '../lib/filter';
 import { useAsync } from '../lib/useAsync';
 import {
-  ALARM_OPTIONS, feedLinks, removeNotice, subscribe, toggleAlarm, toggleRegion, unsubscribe, useWatch,
+  ALARM_OPTIONS, feedLinks, removeNotice, subscribe, toggleAlarm, toggleComplex, toggleRegion, unsubscribe, useWatch,
   type WatchState,
 } from '../watch/store';
 import { NoticeCard } from './NoticeList';
@@ -23,8 +24,9 @@ export function Watch() {
         <h1>관심</h1>
         <SettingsLink />
       </header>
-      <p className="muted small lead">관심 공고와 관심 지역은 이 기기에만 저장돼요.</p>
+      <p className="muted small lead">관심 공고·단지·지역은 이 기기에만 저장돼요.</p>
       <WatchedNotices w={w} />
+      <WatchedComplexes w={w} />
       <WatchedRegions w={w} />
       <Subscribe w={w} />
     </main>
@@ -63,6 +65,52 @@ function WatchedNotices({ w }: { w: WatchState }) {
             ))}
           </ul>
         )}
+    </section>
+  );
+}
+
+function WatchedComplexes({ w }: { w: WatchState }) {
+  const key = w.complexes.map(c => c.id).join(',');
+  // 단지마다 접수 중·예정 공고를 모은다(관심 단지는 많아야 수십 곳)
+  const res = useAsync(
+    s => Promise.all(w.complexes.map(c => api.complex(c.id, s).catch(() => null))),
+    [key],
+  );
+  if (w.complexes.length === 0) {
+    return (
+      <section className="result-section" aria-labelledby="w-complexes">
+        <h2 id="w-complexes">관심 단지</h2>
+        <Empty>단지 화면에서 ☆ 관심 단지를 누르면, 그 단지에 추가모집이 날 때마다 캘린더 구독에 들어가요.</Empty>
+      </section>
+    );
+  }
+  const byId = new Map((res.data ?? []).filter(Boolean).map(c => [c!.id, c!]));
+  return (
+    <section className="result-section" aria-labelledby="w-complexes">
+      <h2 id="w-complexes">관심 단지 {w.complexes.length}</h2>
+      <p className="muted small">이 단지에 새 공고가 나면 공고일과 접수 시작·마감이 캘린더 구독에 들어가요.</p>
+      {res.status === 'loading' ? <Loading /> : res.status === 'error' ? <ErrorState error={res.error} onRetry={res.reload} /> : (
+        <ul className="list">
+          {w.complexes.map(c => {
+            const d = byId.get(c.id);
+            const active = d?.notices.filter(n => n.status === 'open' || n.status === 'upcoming') ?? [];
+            return (
+              <li key={c.id} className="list-item">
+                <Link to={`/complexes/${c.id}`} className="title">{d?.name ?? c.name}</Link>
+                <p className="muted small">
+                  {!d ? '지금은 볼 수 있는 공고가 없어요.'
+                    : active.length ? `접수 중·예정 공고 ${active.length}건` : `모집 중인 공고 없음 · 지난 공고 ${d.notices.length}건`}
+                  {' '}
+                  <button type="button" className="text-btn inline" onClick={() => toggleComplex(c)}>빼기</button>
+                </p>
+                {active.length > 0 && (
+                  <ul className="list">{active.map(n => <li key={n.id}><NoticeCard n={n} /></li>)}</ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
@@ -152,7 +200,7 @@ function Subscribe({ w }: { w: WatchState }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const empty = w.notices.length === 0 && w.regions.length === 0;
+  const empty = w.notices.length === 0 && w.regions.length === 0 && w.complexes.length === 0;
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -173,7 +221,7 @@ function Subscribe({ w }: { w: WatchState }) {
     <section className="result-section" aria-labelledby="w-feed">
       <h2 id="w-feed">캘린더로 일정 받기</h2>
       <p className="muted small">
-        관심 공고의 모든 일정과 관심 지역 공고의 접수 시작·마감이 내 캘린더에 들어가요. 관심 목록을 바꾸면 캘린더에도 반영돼요.
+        관심 공고의 모든 일정, 관심 단지에 나는 공고의 공고일·접수 일정, 관심 지역 공고의 접수 시작·마감이 내 캘린더에 들어가요. 관심 목록을 바꾸면 캘린더에도 반영돼요.
       </p>
 
       <fieldset className="field compact">
@@ -190,7 +238,7 @@ function Subscribe({ w }: { w: WatchState }) {
 
       {!w.feed ? (
         <button type="button" className="btn btn-primary btn-block" disabled={busy || empty} onClick={() => void run(subscribe)}>
-          {empty ? '관심 공고나 지역을 먼저 골라 주세요' : busy ? '만드는 중…' : '내 캘린더에 추가하기'}
+          {empty ? '관심 공고·단지·지역을 먼저 골라 주세요' : busy ? '만드는 중…' : '내 캘린더에 추가하기'}
         </button>
       ) : (
         <FeedButtons url={w.feed.url} onCopy={copy} copied={copied} />

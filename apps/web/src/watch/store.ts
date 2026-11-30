@@ -1,4 +1,4 @@
-// 관심 공고·관심 지역(로그인 없이 기기 저장). 캘린더 구독을 켜면 같은 목록을 서버 구독에 올리고,
+// 관심 공고·관심 지역·관심 단지(로그인 없이 기기 저장). 캘린더 구독을 켜면 같은 목록을 서버 구독에 올리고,
 // 목록이 바뀔 때마다 구독도 갈아 끼운다. 구독 키는 이 기기에만 있다.
 // 로그인이 붙으면 이 목록을 서버 watches 로, 구독은 계정에 연결하는 쪽만 추가한다(이 모듈은 로그인과 무관).
 import { platform } from '@platform';
@@ -11,10 +11,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
 
 export interface WatchedNotice { id: string; title: string; addedAt: string }
+export interface WatchedComplex { id: string; name: string; addedAt: string }
 export interface Feed { token: string; key: string; url: string }
 export interface WatchState {
   notices: WatchedNotice[];
   regions: string[];
+  /** 관심 단지: 그 단지에 새 공고(추가모집 등)가 나면 공고일·접수 일정이 구독에 들어간다 */
+  complexes: WatchedComplex[];
   /** 캘린더 앱 알림: 일정 며칠 전(0=당일) 오전 9시 */
   alarmDays: number[];
   feed: Feed | null;
@@ -29,7 +32,7 @@ export const ALARM_OPTIONS = [
   { days: 7, label: '일주일 전' },
 ] as const;
 
-export const emptyWatch = (): WatchState => ({ notices: [], regions: [], alarmDays: [1], feed: null, dirty: false });
+export const emptyWatch = (): WatchState => ({ notices: [], regions: [], complexes: [], alarmDays: [1], feed: null, dirty: false });
 
 /** 저장소 값을 믿지 않고 항목별로 걸러 낸다 */
 export function sanitizeWatch(raw: unknown): WatchState {
@@ -42,6 +45,14 @@ export function sanitizeWatch(raw: unknown): WatchState {
     .map(n => ({ id: n.id.toLowerCase(), title: n.title.slice(0, 200), addedAt: typeof n.addedAt === 'string' ? n.addedAt : '' }))
     .filter(n => !seen.has(n.id) && !!seen.add(n.id))
     .slice(0, FEED_LIMITS.notices);
+  const seenC = new Set<string>();
+  const complexes = (Array.isArray(v.complexes) ? v.complexes : [])
+    .filter((c): c is WatchedComplex => !!c && typeof c === 'object'
+      && typeof (c as WatchedComplex).id === 'string' && UUID.test((c as WatchedComplex).id)
+      && typeof (c as WatchedComplex).name === 'string')
+    .map(c => ({ id: c.id.toLowerCase(), name: c.name.slice(0, 200), addedAt: typeof c.addedAt === 'string' ? c.addedAt : '' }))
+    .filter(c => !seenC.has(c.id) && !!seenC.add(c.id))
+    .slice(0, FEED_LIMITS.complexes);
   const regions = [...new Set((Array.isArray(v.regions) ? v.regions : [])
     .filter((c): c is string => typeof c === 'string' && /^[0-9]{5}$/.test(c)))].slice(0, FEED_LIMITS.regions);
   const alarmDays = Array.isArray(v.alarmDays)
@@ -50,11 +61,11 @@ export function sanitizeWatch(raw: unknown): WatchState {
   const f = v.feed as Feed | null | undefined;
   const feed = f && typeof f === 'object' && TOKEN.test(f.token) && TOKEN.test(f.key) && typeof f.url === 'string' && /^https?:\/\//.test(f.url)
     ? { token: f.token, key: f.key, url: f.url } : null;
-  return { notices, regions, alarmDays, feed, dirty: feed !== null && v.dirty === true };
+  return { notices, regions, complexes, alarmDays, feed, dirty: feed !== null && v.dirty === true };
 }
 
 export const selectionOf = (s: WatchState): FeedSelection => ({
-  noticeIds: s.notices.map(n => n.id), regionCodes: s.regions, alarmDays: s.alarmDays,
+  noticeIds: s.notices.map(n => n.id), regionCodes: s.regions, complexIds: s.complexes.map(c => c.id), alarmDays: s.alarmDays,
 });
 
 /** 시도 전체를 고르면 그 시도의 시군구는 뺀다(겹쳐 받을 필요가 없음). 시군구를 고르면 시도 전체는 푼다 */
@@ -107,6 +118,17 @@ export function toggleNotice(n: { id: string; title: string }) {
 export function removeNotice(id: string) {
   const s = getWatch();
   commit({ ...s, notices: s.notices.filter(x => x.id !== id), dirty: !!s.feed }, true);
+}
+
+export const isComplexWatched = (s: WatchState, id: string) => s.complexes.some(c => c.id === id.toLowerCase());
+
+export function toggleComplex(c: { id: string; name: string }) {
+  const s = getWatch();
+  const id = c.id.toLowerCase();
+  const complexes = isComplexWatched(s, id)
+    ? s.complexes.filter(x => x.id !== id)
+    : [{ id, name: c.name, addedAt: new Date().toISOString() }, ...s.complexes].slice(0, FEED_LIMITS.complexes);
+  commit({ ...s, complexes, dirty: !!s.feed }, true);
 }
 
 export function toggleRegion(code: string) {
@@ -180,7 +202,7 @@ export function feedLinks(url: string) {
   };
 }
 
-/** 관심 공고·지역·구독을 모두 지운다. 구독이 있으면 서버에서 먼저 끊고(실패하면 키를 잃지 않게 그대로 둔다) 기기 목록을 비운다 */
+/** 관심 공고·지역·단지·구독을 모두 지운다. 구독이 있으면 서버에서 먼저 끊고(실패하면 키를 잃지 않게 그대로 둔다) 기기 목록을 비운다 */
 export async function clearWatch(): Promise<void> {
   await unsubscribe();
   clearTimeout(timer);

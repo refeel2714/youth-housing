@@ -1,5 +1,5 @@
 // 로그인 없는 캘린더 구독.
-//   POST   /api/feeds          { noticeIds, regionCodes, alarmDays } → 201 { token, key, url }
+//   POST   /api/feeds          { noticeIds, regionCodes, complexIds, alarmDays } → 201 { token, key, url }
 //   PUT    /api/feeds/:token   Authorization: Bearer <key>, 같은 본문 → 204
 //   DELETE /api/feeds/:token   Authorization: Bearer <key> → 204
 //   GET    /ics/:token.ics     캘린더 앱이 몇 시간마다 받아 가는 iCalendar
@@ -32,7 +32,12 @@ async function readSelection(c: Context): Promise<FeedSelection | null> {
   try {
     const r = feedSelection.safeParse(await c.req.json());
     if (!r.success) return null;
-    return { ...r.data, noticeIds: [...new Set(r.data.noticeIds.map(s => s.toLowerCase()))], regionCodes: [...new Set(r.data.regionCodes)] };
+    return {
+      ...r.data,
+      noticeIds: [...new Set(r.data.noticeIds.map(s => s.toLowerCase()))],
+      regionCodes: [...new Set(r.data.regionCodes)],
+      complexIds: [...new Set(r.data.complexIds.map(s => s.toLowerCase()))],
+    };
   } catch {
     return null;
   }
@@ -90,7 +95,7 @@ export function icsRoutes(deps: FeedDeps) {
     const appUrl = (deps.appUrl ?? process.env.APP_ORIGIN ?? publicBaseUrl(c)).replace(/\/$/, '');
     const body = buildIcs({
       name: '청년주택 일정',
-      description: '관심 공고와 관심 지역의 청년주택 일정',
+      description: '관심 공고·지역·단지의 청년주택 일정',
       refreshMinutes: 360,
       events: rows.map(row => toEvent(row, appUrl, feed.alarmDays)),
     });
