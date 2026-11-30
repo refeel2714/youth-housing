@@ -6,6 +6,12 @@ primary_region = "nrt"
 [build]
   dockerfile = "Dockerfile"
 
+# 개인정보처리방침·이용약관에 들어가는 운영자 정보(공개 정보라 시크릿 아님). 출시 전에 채울 것
+[build.args]
+  VITE_OPERATOR_NAME = ""
+  VITE_CONTACT_EMAIL = ""
+  VITE_LEGAL_EFFECTIVE_DATE = ""   # YYYY-MM-DD
+
 [env]
   NODE_ENV = "production"
   PORT = "8080"
