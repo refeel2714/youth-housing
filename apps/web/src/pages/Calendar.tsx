@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { DiagnoseButton, Empty, ErrorState, FilterBar, KindLabel, Loading, SettingsLink, StatusBadge, VerdictBadge, WatchBadge } from '../components/ui';
 import { addMonths, eachDate, fmtDate, fmtMonth, isMonth, monthGrid, todayKst } from '../lib/dates';
+import { sortDay } from '../lib/dayOrder';
 import { useFilter } from '../lib/filter';
 import { fmtSchedule } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
@@ -132,11 +133,6 @@ export function Calendar() {
     </main>
   );
 }
-
-const STATUS_ORDER: Record<string, number> = { open: 0, upcoming: 1, closed: 2, cancelled: 3 };
-/** 같은 날 일정도 접수 중·예정 공고를 먼저, 마감된 공고는 아래로 */
-const sortDay = (items: CalendarItem[]) =>
-  [...items].sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9));
 
 const VERDICT_ORDER: Record<NoticeVerdict, number> = { pass: 0, unknown: 1, none: 2, fail: 3 };
 const CLOSED_SHOWN = 10;
