@@ -36,6 +36,24 @@ describe('이름 낱말·같은 단지 점수', () => {
   });
 });
 
+describe('이름이 바뀐 단지', () => {
+  it('천호한강청년주택 추가모집 → 천호역 한강 리슈빌 최초 공고(같은 역 + "한강")', () => {
+    const add = '[민간임대] 천호역 천호한강청년주택 추가모집공고';
+    expect(sameComplexScore(add, '[민간임대] 천호역 한강 리슈빌 최초모집공고')).toBeGreaterThan(0);
+    expect(sameComplexScore(add, '[민간임대] 천호역 효성해링턴타워 최초모집공고')).toBe(0);
+    expect(sameComplexScore(add, '[민간임대] 강변역 센텀힐스한강 최초모집공고')).toBe(0);
+    const index = [
+      e(5666, '[민간임대] 천호역 한강 리슈빌 최초모집공고', '2021-02-01'),
+      e(5880, '[민간임대] 천호역 효성해링턴타워 최초모집공고', '2023-06-28'),
+      e(5830, '[민간임대] 강변역 센텀힐스한강 최초모집공고', '2023-01-27'),
+    ];
+    expect(findOrigin(index, { title: add, posted: '2026-09-03', kind: '2' })?.boardId).toBe(5666);
+  });
+  it('2자 낱말은 가운데에 끼어 있으면 같은 낱말로 보지 않는다', () => {
+    expect(sameComplexScore('[민간임대] 천호역 천호한강청년주택 추가모집공고', '[민간임대] 천호역 호한 최초모집공고')).toBe(0);
+  });
+});
+
 describe('isAdditional', () => {
   it('제목 또는 구분 줄로 추가모집을 알아본다', () => {
     expect(isAdditional('회기역 하트리움 추가모집공고', '')).toBe(true);
