@@ -3,7 +3,7 @@ import type { NoticeSummary, RegionView } from '@yh/schema/constants';
 import { useMemo, useState } from 'react';
 import { platform } from '@platform';
 import { api } from '../api/client';
-import { Empty, ErrorState, Loading } from '../components/ui';
+import { Empty, ErrorState, Loading, SettingsLink } from '../components/ui';
 import { SIDO_OPTIONS } from '../lib/filter';
 import { useAsync } from '../lib/useAsync';
 import {
@@ -21,6 +21,7 @@ export function Watch() {
     <main className="page">
       <header className="page-head">
         <h1>관심</h1>
+        <SettingsLink />
       </header>
       <p className="muted small lead">관심 공고와 관심 지역은 이 기기에만 저장돼요.</p>
       <WatchedNotices w={w} />

@@ -6,7 +6,9 @@ import { Calendar } from './pages/Calendar';
 import { Diagnose } from './pages/Diagnose';
 import { DiagnoseResult } from './pages/DiagnoseResult';
 import { NoticeDetail } from './pages/NoticeDetail';
+import { Privacy, Terms } from './pages/Legal';
 import { NoticeList } from './pages/NoticeList';
+import { Settings } from './pages/Settings';
 import { Watch } from './pages/Watch';
 import './styles.css';
 
@@ -22,8 +24,11 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/diagnose/result" element={<DiagnoseResult />} />
         </Route>
         <Route path="/notices/:id" element={<NoticeDetail />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
         <Route path="*" element={<Navigate to="/" replace />} />
-        {/* TODO: /complexes/:id, /settings */}
+        {/* TODO: /complexes/:id (수집기가 단지 정보를 채우면) */}
       </Routes>
     </BrowserRouter>
   </StrictMode>,

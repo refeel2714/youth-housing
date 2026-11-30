@@ -179,3 +179,10 @@ export function feedLinks(url: string) {
     https: url,
   };
 }
+
+/** 관심 공고·지역·구독을 모두 지운다. 구독이 있으면 서버에서 먼저 끊고(실패하면 키를 잃지 않게 그대로 둔다) 기기 목록을 비운다 */
+export async function clearWatch(): Promise<void> {
+  await unsubscribe();
+  clearTimeout(timer);
+  commit(emptyWatch());
+}

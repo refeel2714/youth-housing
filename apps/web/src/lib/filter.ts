@@ -33,6 +33,11 @@ function load(): Stored {
   }
 }
 
+/** 설정의 '이 기기 정보 지우기'용. 이미 열린 화면은 다시 열 때 기본값으로 돌아간다 */
+export function resetFilter() {
+  platform.storage.set(KEY, 'null');
+}
+
 export function useFilter() {
   const [state, setState] = useState<Stored>(load);
   const update = useCallback((next: Stored) => {

@@ -18,6 +18,13 @@ COPY packages/db/package.json packages/db/
 RUN pnpm install --frozen-lockfile
 
 COPY . .
+# 약관·방침의 운영자 정보와 화면에 보이는 버전(fly.toml [build.args] 또는 --build-arg). 비우면 '출시 전 초안'으로 표시
+ARG VITE_OPERATOR_NAME=
+ARG VITE_CONTACT_EMAIL=
+ARG VITE_LEGAL_EFFECTIVE_DATE=
+ARG VITE_APP_VERSION=
+ENV VITE_OPERATOR_NAME=$VITE_OPERATOR_NAME VITE_CONTACT_EMAIL=$VITE_CONTACT_EMAIL \
+    VITE_LEGAL_EFFECTIVE_DATE=$VITE_LEGAL_EFFECTIVE_DATE VITE_APP_VERSION=$VITE_APP_VERSION
 # 웹은 같은 출처에서 API 를 부르므로 VITE_API_BASE 는 비워 둔다
 RUN VITE_TARGET=web pnpm --filter @yh/web build
 

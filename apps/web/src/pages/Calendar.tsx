@@ -2,7 +2,7 @@ import type { CalendarItem } from '@yh/schema/constants';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import { Empty, ErrorState, FilterBar, KindDot, KindLabel, StatusBadge, VerdictBadge } from '../components/ui';
+import { Empty, ErrorState, FilterBar, KindDot, KindLabel, SettingsLink, StatusBadge, VerdictBadge } from '../components/ui';
 import { addMonths, eachDate, fmtDate, fmtMonth, isMonth, monthGrid, todayKst } from '../lib/dates';
 import { useFilter } from '../lib/filter';
 import { fmtSchedule } from '../lib/format';
@@ -52,6 +52,7 @@ export function Calendar() {
     <main className="page">
       <header className="page-head">
         <h1>청년주택 일정</h1>
+        <SettingsLink />
       </header>
       <FilterBar f={f} />
 
