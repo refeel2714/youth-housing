@@ -9,10 +9,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { SIDO_OPTIONS, TYPE_CHIPS, type useFilter } from '../lib/filter';
 import { useProfile } from '../profile/store';
 
-export function KindDot({ kind }: { kind: ScheduleKind }) {
-  return <span className={`dot kind-${kind}`} aria-hidden />;
-}
-
 export function KindLabel({ kind, seq = 1 }: { kind: ScheduleKind; seq?: number }) {
   return (
     <span className={`kind-label kind-${kind}`}>
