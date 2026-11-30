@@ -88,6 +88,11 @@ export function VerdictBadge({ result }: { result: NoticeVerdict }) {
   return <span className={`badge verdict-${result}`}>{VERDICT_LABELS[result]}</span>;
 }
 
+/** 관심 공고·관심 단지 공고 표시(목록 줄 맨 앞) */
+export function WatchBadge({ mark }: { mark: 'notice' | 'complex' }) {
+  return <span className="badge watch">★ {mark === 'notice' ? '관심 공고' : '관심 단지'}</span>;
+}
+
 export function ExternalButton({ href, primary, children }: { href: string; primary?: boolean; children: ReactNode }) {
   return (
     <a

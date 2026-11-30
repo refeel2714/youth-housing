@@ -120,6 +120,15 @@ export function removeNotice(id: string) {
   commit({ ...s, notices: s.notices.filter(x => x.id !== id), dirty: !!s.feed }, true);
 }
 
+/** 공고가 관심 목록에 걸리는 이유. 공고를 직접 담았으면 'notice', 담은 단지의 공고면 'complex' */
+export type WatchMark = 'notice' | 'complex';
+export function watchMarkOf(s: WatchState, n: { id: string; complexIds?: string[] }): WatchMark | null {
+  if (isWatched(s, n.id)) return 'notice';
+  if (n.complexIds?.some(c => isComplexWatched(s, c))) return 'complex';
+  return null;
+}
+export const hasWatchedHousing = (s: WatchState) => s.notices.length > 0 || s.complexes.length > 0;
+
 export const isComplexWatched = (s: WatchState, id: string) => s.complexes.some(c => c.id === id.toLowerCase());
 
 export function toggleComplex(c: { id: string; name: string }) {

@@ -84,13 +84,14 @@ const scheduleView = (r: ScheduleRow): ScheduleView => ({
 export async function calendar(sql: Sql, from: Date, to: Date, f: PublicFilter): Promise<CalendarItem[]> {
   const rows = await sql<(ScheduleRow & {
     notice_id: string; title: string; housing_type: HousingType; status: NoticeStatus;
-    url_original: string; url_apply: string | null;
+    url_original: string; url_apply: string | null; complex_ids: string[];
   })[]>`
     select s.id, s.kind, s.seq, s.starts_at, s.ends_at, s.all_day, s.note,
            ${kstDate(sql, 's.starts_at')} as start_date,
            ${kstDate(sql, 'coalesce(s.ends_at, s.starts_at)')} as end_date,
            n.id as notice_id, n.title, n.housing_type, ${statusExpr(sql)} as status,
-           n.url_original, n.url_apply
+           n.url_original, n.url_apply,
+           coalesce((select array_agg(nc.complex_id::text order by nc.complex_id) from notice_complexes nc where nc.notice_id = n.id), '{}')::text[] as complex_ids
     from schedules s
     join notices n on n.id = s.notice_id
     ${applyLateral(sql)}
@@ -101,13 +102,14 @@ export async function calendar(sql: Sql, from: Date, to: Date, f: PublicFilter):
   return rows.map(r => ({
     ...scheduleView(r), scheduleId: r.id, noticeId: r.notice_id, title: r.title,
     housingType: r.housing_type, status: r.status, urlOriginal: r.url_original, urlApply: r.url_apply,
+    complexIds: r.complex_ids,
   })).map(({ id: _id, ...rest }) => rest);
 }
 
 interface SummaryRow {
   id: string; title: string; housing_type: HousingType; status: NoticeStatus; published_at: string | null;
   verified: boolean; region_codes: string[]; region_names: string[]; source_name: string;
-  url_original: string; url_apply: string | null;
+  url_original: string; url_apply: string | null; complex_ids: string[];
   apply_start: ScheduleRow | null; apply_end: ScheduleRow | null;
 }
 
@@ -132,6 +134,7 @@ const summarySelect = (sql: Sql) => sql`
                              where r2.code = any(n.region_codes) and r2.code <> r.code and r2.sido = r.sido
                                and (r.sigungu is null or r2.sigungu like r.sigungu || ' %'))), '{}') as region_names,
          regexp_replace(src.name, '\s*(분양임대공고\s*)?API$', '') as source_name, n.url_original, n.url_apply,
+         coalesce((select array_agg(nc.complex_id::text order by nc.complex_id) from notice_complexes nc where nc.notice_id = n.id), '{}')::text[] as complex_ids,
          ${scheduleJson(sql, 'apply_start')} as apply_start,
          ${scheduleJson(sql, 'apply_end')} as apply_end
   from notices n
@@ -144,7 +147,7 @@ const jsonSchedule = (j: ScheduleRow | null): ScheduleView | null =>
 const summaryView = (r: SummaryRow): NoticeSummary => ({
   id: r.id, title: r.title, housingType: r.housing_type, status: r.status, publishedAt: r.published_at,
   verified: r.verified, regionCodes: r.region_codes, regionNames: r.region_names, sourceName: r.source_name,
-  urlOriginal: r.url_original, urlApply: r.url_apply,
+  urlOriginal: r.url_original, urlApply: r.url_apply, complexIds: r.complex_ids,
   applyStart: jsonSchedule(r.apply_start), applyEnd: jsonSchedule(r.apply_end),
 });
 

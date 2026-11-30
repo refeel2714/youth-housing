@@ -26,6 +26,10 @@
   --k-contract: #f59e0b;
   --k-move_in: #0ea5b7;
   --warn: #c27803;
+  --watch: #f59f00;     /* 관심 주택 표시(별) */
+  --shade-1: #e8f3ff;   /* 달력 칸 색 단계 */
+  --shade-2: #a7cbfc;
+  --shade-3: #1b64da;
 
   color-scheme: light;
   font-family: Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
@@ -50,6 +54,10 @@
     --ink: #e8eaed;
     --on-ink: #101113;
     --warn: #f0b54a;
+    --watch: #ffc233;
+    --shade-1: #1a2a40;
+    --shade-2: #24508f;
+    --shade-3: #3f8cf5;
     color-scheme: dark;
   }
 }
@@ -82,11 +90,11 @@ a { color: inherit; text-decoration: none; }
 .chip { flex: none; border: 0; background: var(--fill); border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 500; color: var(--sub); cursor: pointer; }
 .chip[aria-pressed='true'] { background: var(--ink); color: var(--on-ink); font-weight: 600; }
 
-/* 달력: 점 대신 일정 있는 날을 칠한다(종류가 많을수록 진하게) */
+/* 달력: 일정 있는 날을 칠한다(공고가 많을수록 진하게) */
 .calendar { border-top: 0; margin-top: 12px; padding-top: 4px; }
 .cal-nav { display: flex; align-items: center; justify-content: center; gap: 8px; position: relative; margin-bottom: 4px; }
 .cal-nav h2 { font-size: 17px; font-weight: 700; margin: 0; min-width: 104px; text-align: center; }
-.today-btn { position: absolute; right: 0; border: 0; background: var(--fill); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 600; color: var(--sub); cursor: pointer; }
+.today-btn { position: absolute; left: 0; border: 0; background: var(--fill); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 600; color: var(--sub); cursor: pointer; }
 .icon-btn { border: 0; background: none; width: 40px; height: 40px; border-radius: 10px; font-size: 26px; line-height: 1; color: var(--sub); cursor: pointer; }
 .icon-btn:active { background: var(--fill); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
@@ -95,27 +103,52 @@ a { color: inherit; text-decoration: none; }
 .wd-6 .cal-day, .cal-wd.wd-6 { color: var(--primary); }
 .cal-cell { border: 0; background: none; height: 46px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 10px; cursor: pointer; position: relative; }
 .cal-cell.out { visibility: hidden; }
-.cal-cell:has(.dot) { background: color-mix(in srgb, var(--primary) 9%, transparent); }
-.cal-cell:has(.dot + .dot) { background: color-mix(in srgb, var(--primary) 17%, transparent); }
-.cal-cell:has(.dot + .dot + .dot) { background: color-mix(in srgb, var(--primary) 26%, transparent); }
-.cal-day { font-size: 15px; font-weight: 500; line-height: 1; }
-.cal-cell.today .cal-day { font-weight: 800; }
-.cal-cell.today::after { content: ''; position: absolute; top: 5px; right: 7px; width: 4px; height: 4px; border-radius: 50%; background: var(--k-apply_end); }
-.cal-cell[aria-selected='true'] { background: var(--ink); }
+/* 칸 색 = 그날 일정이 있는 공고 수(1~2 / 3~5 / 6 이상). 단계끼리 확실히 구분되게 연한 파랑 → 중간 → 진한 파랑 채움 */
+.cal-cell.shade-1, .swatch.shade-1 { background: var(--shade-1); }
+.cal-cell.shade-2, .swatch.shade-2 { background: var(--shade-2); }
+.cal-cell.shade-3, .swatch.shade-3 { background: var(--shade-3); }
+.cal-cell.shade-2 .cal-day { font-weight: 600; }
+.cal-cell.shade-2.wd-6 .cal-day { color: #1957c2; }
+.cal-cell.shade-2.wd-0 .cal-day { color: #d22030; }
+.cal-cell.shade-3 .cal-day { color: #fff; font-weight: 700; }
 @media (prefers-color-scheme: dark) {
-  .cal-cell:has(.dot) { background: color-mix(in srgb, var(--primary) 18%, transparent); }
-  .cal-cell:has(.dot + .dot) { background: color-mix(in srgb, var(--primary) 30%, transparent); }
-  .cal-cell:has(.dot + .dot + .dot) { background: color-mix(in srgb, var(--primary) 42%, transparent); }
-  .cal-cell[aria-selected='true'] { background: var(--ink); }
+  .cal-cell.shade-2.wd-6 .cal-day { color: #a9cbff; }
+  .cal-cell.shade-2.wd-0 .cal-day { color: #ff9aa3; }
 }
+.cal-cell.shade-3 .dot { box-shadow: 0 0 0 1.5px #fff; }
+.cal-cell.shade-3 .cal-dots .more { color: #fff; }
+.cal-day { font-size: 15px; font-weight: 500; line-height: 1; }
+/* 오늘은 테두리(점 색과 헷갈리지 않게) */
+.cal-cell.today { box-shadow: inset 0 0 0 2px var(--ink); }
+.cal-cell.today .cal-day { font-weight: 800; }
+/* 관심 주택 일정이 있는 날: 왼쪽 위 별 */
+.cal-cell.has-watch::before { content: '★'; position: absolute; top: 2px; left: 5px; font-size: 10px; line-height: 1; color: var(--watch); }
+.cal-cell[aria-selected='true'] { background: var(--ink); box-shadow: none; }
 .cal-cell[aria-selected='true'] .cal-day { color: var(--on-ink); font-weight: 700; }
 /* 종류 점은 칠한 칸 아래쪽에 작게 남겨 마감(빨강) 같은 종류를 구분하게 한다 */
 .cal-dots { display: flex; gap: 2px; height: 4px; align-items: center; }
 .cal-dots .more { font-size: 9px; line-height: 4px; color: var(--muted); }
 .cal-cell[aria-selected='true'] .cal-dots .more { color: var(--on-ink); }
+.cal-cell[aria-selected='true'] .dot { box-shadow: none; }
 .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--kc); display: inline-block; }
 
+.watch-toggle { position: absolute; right: 0; border: 0; background: var(--fill); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 600; color: var(--sub); cursor: pointer; }
+.watch-toggle[aria-pressed='true'] { background: var(--watch); color: #191f28; }
+
+.cal-legend { margin-top: 14px; display: grid; gap: 8px; font-size: 12px; color: var(--sub); }
+.cal-legend .legend-title { font-weight: 700; color: var(--text); margin-right: 8px; flex: none; white-space: nowrap; }
+.shade-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
+.shade-legend > span:nth-child(2) { margin-right: 10px; }
+.shade-legend ul { display: flex; gap: 10px; list-style: none; padding: 0; margin: 0; }
+.shade-legend li { display: flex; align-items: center; gap: 4px; }
+.swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.dot-legend { display: flex; align-items: flex-start; }
+.dot-legend .legend { margin: 0; }
+.legend-today::before { content: ''; width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--ink); display: inline-block; margin-right: 5px; vertical-align: -1px; }
+.legend-watch::before { content: '★'; color: var(--watch); margin-right: 4px; }
+.badge.watch { color: var(--watch); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; padding: 0; margin: 12px 0 0; }
+.legend li { font-weight: 500; font-size: 12px; color: var(--sub); }
 .legend .kind-label { padding: 0; font-weight: 500; font-size: 12px; color: var(--sub); }
 .legend .kind-label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--kc); display: inline-block; margin-right: 5px; vertical-align: 2px; }
 
@@ -130,7 +163,7 @@ a { color: inherit; text-decoration: none; }
 .kind-move_in { --kc: var(--k-move_in); }
 
 .badge { font-size: 13px; font-weight: 600; white-space: nowrap; }
-.row > .badge + .badge::before, .row > .kind-label + .when::before { content: '·'; margin-right: 6px; color: var(--muted); font-weight: 400; }
+.row > .badge + .badge::before, .row > .badge.watch + .kind-label::before, .row > .kind-label + .when::before { content: '·'; margin-right: 6px; color: var(--muted); font-weight: 400; }
 .badge.type { color: var(--muted); font-weight: 500; }
 .status-open { color: var(--primary); }
 .status-upcoming { color: var(--k-winner); }
