@@ -118,12 +118,41 @@ export interface NoticeUnitView {
   complex: { id: string; name: string; address: string | null; nearestStation: string | null } | null;
 }
 
+/** 공고에 나온 단지(공고마다 다를 수 있는 면적·세대수·입주 예정 포함) */
+export interface ComplexRef {
+  id: string;
+  name: string;
+  address: string | null;
+  nearestStation: string | null;
+  areaRange: string | null;
+  households: number | null;
+  moveIn: string | null;
+}
+
 export interface NoticeDetail extends NoticeSummary {
   schedules: ScheduleView[];
+  /** 이 공고의 단지(단지 상세 /complexes/:id 로 이어짐) */
+  complexes: ComplexRef[];
   units: NoticeUnitView[];
   rules: EligibilityRule[];
   /** rules 가 참조하는 연도·기준의 소득 기준표(화면 판정용) */
   incomeStandards: IncomeStandard[];
+}
+
+/** GET /api/complexes/:id — 단지 정보와 화면에 나오는 이 단지 공고(최근 게시 순) */
+export interface ComplexDetail {
+  id: string;
+  name: string;
+  address: string | null;
+  nearestStation: string | null;
+  operator: string | null;
+  housingType: HousingType;
+  regionName: string;
+  /** 가장 최근 공고 기준 */
+  areaRange: string | null;
+  households: number | null;
+  moveIn: string | null;
+  notices: NoticeSummary[];
 }
 
 export interface RegionView { code: string; sido: string; sigungu: string | null }

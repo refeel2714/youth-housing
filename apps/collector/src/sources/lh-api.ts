@@ -4,6 +4,7 @@
 // 필드 이름은 공공데이터포털 활용가이드(공고문 조회 2026-07-08판, 상세정보 조회 2026-11-23판) 기준.
 import { parseDate, todayKst, toKstIso } from '../lib/dates.js';
 import { httpJson } from '../lib/http.js';
+import { lhComplexes } from '../lib/complex.js';
 import { mergeCodes, type RegionResolver } from '../lib/regions.js';
 import { extractSchedules } from '../lib/schedule-text.js';
 import { statusFromSchedules } from '../lib/status.js';
@@ -184,6 +185,8 @@ export function toNotice(listRow: LhRow, detail: unknown, ctx: Pick<SourceContex
     regionCodes: regionCodesOf(listRow, ds, ctx.regions),
     rawText: `[목록]\n${listText}\n\n${detailText}`,
     schedules,
+    // 상세를 못 받았으면(빈 응답) 단지 연결은 그대로 둔다
+    complexes: ds.dsSbd ? lhComplexes(ds.dsSbd, ctx.regions) : undefined,
   };
 }
 

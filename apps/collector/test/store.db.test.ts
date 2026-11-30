@@ -17,7 +17,8 @@ describe.skipIf(!url)('store (DB)', () => {
   const now = new Date('2026-11-26T12:00:00+09:00');
 
   beforeAll(async () => {
-    await sql`delete from notices where external_id = '6889'`; // 테스트가 넣는 행만 지운다
+    await sql`delete from notices where external_id in ('6889', '5755')`; // 테스트가 넣는 행만 지운다
+    await sql`delete from complexes where name_norm = '회기역하트리움'`;
     sourceId = (await getSource(sql, 'SEOUL_HOUSING'))!.id;
     regions = new RegionResolver(await loadRegions(sql));
   });
@@ -71,6 +72,35 @@ describe.skipIf(!url)('store (DB)', () => {
     expect(row).toMatchObject({ parse_status: 'verified', status: 'open' });
     expect(row!.raw_text).toContain('또 정정');
     expect(await schedules()).toEqual(before);
+  });
+
+  it('단지: 검수 완료 공고도 연결되고, 다른 회차 공고는 같은 단지에 붙는다', async () => {
+    const links = () => sql`
+      select n.external_id, c.name, c.address, c.operator, c.nearest_station, c.region_code
+      from notice_complexes nc join notices n on n.id = nc.notice_id join complexes c on c.id = nc.complex_id
+      where n.external_id in ('6889', '5755') order by n.external_id`;
+    // 6889 는 직전 테스트에서 검수 완료. 본문이 그대로여도 단지 연결은 맞춘다
+    const [cur] = await sql`select raw_text from notices where external_id = '6889'`;
+    const n = notice();
+    n.rawText = cur!.raw_text as string;
+    n.status = 'open';
+    expect(await saveNotice(sql, sourceId, n)).toBe('unchanged');
+    expect(await links()).toEqual([
+      { external_id: '6889', name: '회기역 하트리움', address: '서울특별시 동대문구 망우로 46', operator: '(주)두진', nearest_station: '회기역', region_code: '11230' },
+    ]);
+
+    const first = { ...list.resultList[0]!, boardId: 5755, nttSj: '[민간임대] 회기역 하트리움 최초모집공고', optn5: '1', content: '<p>■ 위치 : 동대문구</p>' };
+    expect(await saveNotice(sql, sourceId, toNotice(first, [], { regions, now }))).toBe('inserted');
+    const rows = await links();
+    expect(rows.map(r => r.external_id)).toEqual(['5755', '6889']);
+    // 주소가 없는 최초 공고가 와도 기존 주소는 남는다
+    expect(rows[0]!.address).toBe('서울특별시 동대문구 망우로 46');
+    const [{ count }] = await sql`select count(*)::int as count from complexes where name_norm = '회기역하트리움'`;
+    expect(count).toBe(1);
+
+    // 단지가 빠지면(공공 공고로 바뀌는 등) 연결만 지운다
+    expect(await saveNotice(sql, sourceId, { ...toNotice(first, [], { regions, now }), complexes: [] })).toBe('unchanged');
+    expect((await links()).map(r => r.external_id)).toEqual(['6889']);
   });
 
   it('sources 실행 기록', async () => {

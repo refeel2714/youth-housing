@@ -2,7 +2,7 @@
 // supabase/dev-fixtures.sql 을 넣고(DEV-% 공고를 갈아 끼움) 라우트를 호출한다.
 // 예: TEST_DATABASE_URL=postgres://postgres@localhost:5432/yh pnpm --filter @yh/api test
 import { judgeNotice } from '@yh/eligibility';
-import type { CalendarResponse, EligibilityBundleResponse, NoticeDetail, NoticeListResponse } from '@yh/schema';
+import type { CalendarResponse, ComplexDetail, EligibilityBundleResponse, NoticeDetail, NoticeListResponse } from '@yh/schema';
 import postgres from 'postgres';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -104,6 +104,27 @@ describe.skipIf(!url)('public routes (DB)', () => {
     expect(d.rules[0]).toMatchObject({ targetGroup: 'youth', ageMin: 19, ageMax: 39, assetMax: 251000000, incomeYear: 2026 });
     expect(d.incomeStandards.length).toBe(8);
     expect(d.incomeStandards.every(s => s.basis === 'median' && s.year === 2026)).toBe(true);
+  });
+
+  it('단지: 공고 상세의 단지 → 단지 상세(공고 이력), 보이는 공고가 없으면 404', async () => {
+    const [{ id }] = await sql<{ id: string }[]>`select id from notices where external_id = 'DEV-001'`;
+    const d = await get<NoticeDetail>(`/api/notices/${id}`);
+    expect(d.complexes).toEqual([expect.objectContaining({
+      name: '[예시] 청량리역 청년주택', nearestStation: '청량리역', areaRange: '16.5~36', households: 70, moveIn: '2027.03',
+    })]);
+    const c = await get<ComplexDetail>(`/api/complexes/${d.complexes[0]!.id}`);
+    expect(c).toMatchObject({ name: '[예시] 청량리역 청년주택', regionName: '동대문구', operator: 'SH', households: 70 });
+    expect(c.notices.map(n => n.id)).toEqual([id]);
+
+    // 이 단지의 공고가 미검수 공고뿐이면 숨긴다
+    await sql`update notices set parse_status = 'pending' where external_id = 'DEV-001'`;
+    try {
+      const pending = createApp({ sql: () => sql, showUnverified: false, autoPublish: 'off' });
+      expect((await pending.request(`/api/complexes/${d.complexes[0]!.id}`)).status).toBe(404);
+    } finally {
+      await sql`update notices set parse_status = 'verified' where external_id = 'DEV-001'`;
+    }
+    expect((await app.request('/api/complexes/not-a-uuid')).status).toBe(404);
   });
 
   it('상세: 미검수·없는 공고는 404', async () => {

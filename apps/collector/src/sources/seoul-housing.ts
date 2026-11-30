@@ -6,6 +6,7 @@ import { httpJson, httpText } from '../lib/http.js';
 import { mergeCodes, type RegionResolver } from '../lib/regions.js';
 import { extractSchedules } from '../lib/schedule-text.js';
 import { statusFromSchedules } from '../lib/status.js';
+import { seoulComplex } from '../lib/complex.js';
 import type { CollectedNotice, CollectedSchedule, Source, SourceContext } from './types.js';
 
 export const SEOUL_BASE = 'https://soco.seoul.go.kr';
@@ -60,6 +61,16 @@ function applyUrl(contentHtml: string): string | null {
   return null;
 }
 
+/** 본문의 "위치 : 서울시 OO구 …" 줄 → 주소(없으면 null) */
+export function addressOf(text: string): string | null {
+  for (const line of text.split('\n')) {
+    const m = /(?:위치|주소|소재지)\s*[:：]\s*(.+)$/.exec(line);
+    const v = m?.[1]?.replace(/\s*\(.*$/, '').trim();
+    if (v && /[가-힣]+(구|시|군)\s/.test(v) && v.length <= 80) return v;
+  }
+  return null;
+}
+
 function regionCodesOf(text: string, title: string, regions: RegionResolver): string[] {
   const lines = text.split('\n').filter(l => /위치|주소|소재지/.test(l));
   const codes = mergeCodes(...lines.map(l => regions.resolveAddress(l, SEOUL)));
@@ -108,6 +119,8 @@ export function toNotice(
   ].join('\n');
 
   const cancelled = /취소\s*공고|공고\s*취소/.test(item.nttSj);
+  const regionCodes = regionCodesOf(text, item.nttSj, ctx.regions);
+  const complex = seoulComplex(item.nttSj.trim(), regionCodes, addressOf(text), item.optn3?.trim() || null);
   return {
     externalId: String(item.boardId),
     title: item.nttSj.trim(),
@@ -116,9 +129,10 @@ export function toNotice(
     urlApply: applyUrl(html),
     publishedAt: posted?.date ?? null,
     status: cancelled ? 'cancelled' : statusFromSchedules(schedules, ctx.now) ?? 'upcoming',
-    regionCodes: regionCodesOf(text, item.nttSj, ctx.regions),
+    regionCodes,
     rawText,
     schedules,
+    complexes: complex ? [complex] : [],
   };
 }
 

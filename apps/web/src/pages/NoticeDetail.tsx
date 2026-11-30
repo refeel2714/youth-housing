@@ -1,5 +1,5 @@
 import {
-  TARGET_GROUP_LABELS, type EligibilityRule, type NoticeDetail as Detail, type NoticeUnitView,
+  TARGET_GROUP_LABELS, type ComplexRef, type EligibilityRule, type NoticeDetail as Detail, type NoticeUnitView,
 } from '@yh/schema/constants';
 import { isAutoRule, judgeNotice, type JudgeResult, type Profile } from '@yh/eligibility';
 import { Link, useParams } from 'react-router-dom';
@@ -103,6 +103,15 @@ function Body({ d }: { d: Detail }) {
         )}
       </section>
 
+      {d.complexes.length > 0 && (
+        <section className="card">
+          <h3>단지</h3>
+          <ul className="complex-links">
+            {d.complexes.map(c => <li key={c.id}><ComplexLink c={c} /></li>)}
+          </ul>
+        </section>
+      )}
+
       {d.units.length > 0 && (
         <section className="card">
           <h3>공급 세대</h3>
@@ -133,6 +142,22 @@ function Body({ d }: { d: Detail }) {
   );
 }
 
+function ComplexLink({ c }: { c: ComplexRef }) {
+  const facts = [
+    c.households && `${c.households.toLocaleString()}세대`,
+    c.areaRange && `전용 ${c.areaRange}㎡`,
+    c.moveIn && `입주 ${c.moveIn}`,
+  ].filter(Boolean);
+  return (
+    <Link to={`/complexes/${c.id}`} className="list-item">
+      <p className="title">{c.name}</p>
+      {c.address && <p className="muted small">{c.address}</p>}
+      {facts.length > 0 && <p className="small">{facts.join(' · ')}</p>}
+      <p className="small link">이 단지 공고 모아 보기</p>
+    </Link>
+  );
+}
+
 function Units({ units }: { units: NoticeUnitView[] }) {
   const groups = new Map<string, NoticeUnitView[]>();
   for (const u of units) {
@@ -144,7 +169,7 @@ function Units({ units }: { units: NoticeUnitView[] }) {
       {[...groups].map(([name, us]) => (
         <div key={name} className="units">
           <p className="unit-complex">
-            {name}
+            {us[0]?.complex ? <Link to={`/complexes/${us[0].complex.id}`} className="link">{name}</Link> : name}
             {us[0]?.complex?.nearestStation && <span className="muted small"> · {us[0].complex.nearestStation}</span>}
           </p>
           <div className="table-wrap">
