@@ -28,11 +28,11 @@ describe.skipIf(!url)('public routes (DB)', () => {
     // 미검수 공고 하나: 기본 설정에서는 보이면 안 된다
     await sql`
       insert into notices (source_id, external_id, title, housing_type, url_original, region_codes, parse_status)
-      select id, 'DEV-PENDING', '[예시] 미검수 공고', 'happy_house', 'https://example.invalid', '{11000}', 'pending'
+      select id, 'TEST-PENDING', '[예시] 미검수 공고', 'happy_house', 'https://example.invalid', '{11000}', 'pending'
       from sources where code = 'LH_API'`;
   });
   afterAll(async () => {
-    await sql`delete from notices where external_id = 'DEV-PENDING'`;
+    await sql`delete from notices where external_id = 'TEST-PENDING'`;
     await sql.end();
   });
 
@@ -128,7 +128,7 @@ describe.skipIf(!url)('public routes (DB)', () => {
   });
 
   it('상세: 미검수·없는 공고는 404', async () => {
-    const [{ id }] = await sql<{ id: string }[]>`select id from notices where external_id = 'DEV-PENDING'`;
+    const [{ id }] = await sql<{ id: string }[]>`select id from notices where external_id = 'TEST-PENDING'`;
     expect((await app.request(`/api/notices/${id}`)).status).toBe(404);
     expect((await app.request('/api/notices/not-a-uuid')).status).toBe(404);
     const preview = createApp({ sql: () => sql, showUnverified: true });

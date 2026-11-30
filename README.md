@@ -37,7 +37,7 @@ DB: `supabase link` 후 `supabase db push`, 시드는 처음 한 번 `psql "$DIR
 | `GET /api/notices/:id` | 일정·공급 세대·자격 규칙·소득 기준표 |
 | `GET /api/complexes/:id` | 단지 정보 + 화면에 나오는 이 단지 공고(최근 게시 순). 보이는 공고가 없으면 404 |
 | `GET /api/regions` | 지역 목록 |
-| `POST /api/feeds` | 캘린더 구독 만들기 `{ noticeIds, regionCodes, alarmDays }` → `{ token, key, url }` (같은 IP 한 시간 20번) |
+| `POST /api/feeds` | 캘린더 구독 만들기 `{ noticeIds, regionCodes, complexIds, alarmDays }` → `{ token, key, url }` (같은 IP 한 시간 20번) |
 | `PUT·DELETE /api/feeds/:token` | `Authorization: Bearer <key>`로 목록 갈아 끼우기·구독 끊기 |
 | `GET /ics/:token.ics` | 캘린더 앱이 받아 가는 iCalendar |
 
@@ -55,7 +55,7 @@ DB: `supabase link` 후 `supabase db push`, 시드는 처음 한 번 `psql "$DIR
 로그인 없이 쓴다. 관심 공고·관심 지역·알림 설정은 기기 저장소(`yh.watch.v1`, `apps/web/src/watch/store.ts`)에 있다.
 
 - "내 캘린더에 추가하기"를 누르면 그 목록으로 `calendar_feeds` 행을 만든다. `token`은 구독 주소용, `key`는 수정용으로 기기에만 남고 서버엔 해시만 있다. 이후 관심 목록이 바뀌면 기기가 `PUT`으로 갈아 끼운다(오프라인이면 다음에 열 때 다시 올림, 404면 구독을 지운 것으로 본다).
-- 구독 내용: 관심 공고는 모든 일정, 관심 지역(시도·시군구) 공고는 접수 시작·마감. 화면에 보이는 공고만, 취소 제외, 끝난 지 60일 안 된 일정 ~ 1년 뒤. 캘린더 앱에 6시간마다 새로 받기를 권한다.
+- 구독 내용: 관심 공고는 모든 일정, 관심 지역(시도·시군구) 공고는 접수 시작·마감, 관심 단지(`/complexes/:id`의 ☆)는 그 단지 공고의 공고일·접수 시작·마감(추가모집이 새로 나면 저절로 들어감, 마이그레이션 `20261130030000_feed_complexes.sql`). 화면에 보이는 공고만, 취소 제외, 끝난 지 60일 안 된 일정 ~ 1년 뒤. 캘린더 앱에 6시간마다 새로 받기를 권한다.
 - 알림: 접수 시작·마감·서류 제출·계약에 VALARM(종일 일정은 며칠 전 오전 9시). 애플 캘린더는 따르고, 구글 캘린더는 구독 캘린더 알림을 무시한다.
 - 구독 주소 앞부분은 `PUBLIC_BASE_URL`(없으면 요청 주소), 일정 설명의 상세 링크는 `APP_ORIGIN`.
 - 로그인이 붙으면: `calendar_feeds.user_id`로 기기 구독을 계정에 연결하고, 기기 관심 목록을 `watches`로 옮긴다. 이메일 알림 대상 선정은 `apps/api/src/feeds/store.ts`의 같은 선택 기준(`REGION_KINDS`, `ALARM_KINDS`)을 쓴다.

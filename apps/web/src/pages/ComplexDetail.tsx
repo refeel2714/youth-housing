@@ -1,9 +1,10 @@
 // 단지 상세: 단지 정보 + 이 단지 공고 모아 보기(서울 청년안심주택은 같은 단지에서 추가모집이 자주 난다)
 import { HOUSING_TYPE_LABELS, type ComplexDetail as Detail } from '@yh/schema/constants';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { BackButton, Empty, ErrorState, Loading } from '../components/ui';
 import { useAsync } from '../lib/useAsync';
+import { isComplexWatched, toggleComplex, useWatch } from '../watch/store';
 import { NoticeCard } from './NoticeList';
 
 export function ComplexDetail() {
@@ -15,6 +16,7 @@ export function ComplexDetail() {
       <header className="page-head with-back">
         <BackButton />
         <h1 className="sr-only">단지 상세</h1>
+        {res.status === 'ok' && <WatchButton id={res.data.id} name={res.data.name} />}
       </header>
       {res.status === 'loading' && <Loading />}
       {res.status === 'error' && (
@@ -24,6 +26,28 @@ export function ComplexDetail() {
       )}
       {res.status === 'ok' && <Body c={res.data} />}
     </main>
+  );
+}
+
+function WatchButton({ id, name }: { id: string; name: string }) {
+  const on = isComplexWatched(useWatch(), id);
+  return (
+    <button type="button" className={`watch-btn${on ? ' on' : ''}`} aria-pressed={on} onClick={() => toggleComplex({ id, name })}>
+      <span aria-hidden>{on ? '★' : '☆'}</span> 관심 단지
+    </button>
+  );
+}
+
+/** 관심 단지에 담았는데 아직 캘린더 구독을 안 했으면 한 줄 안내 */
+function WatchHint({ id }: { id: string }) {
+  const w = useWatch();
+  if (!isComplexWatched(w, id)) return null;
+  return (
+    <p className="muted small">
+      관심 단지에 담았어요. 이 단지에 새 공고가 나면 {w.feed ? '캘린더 구독에 공고일과 접수 일정이 들어가요.' : (
+        <Link to="/watch" className="link">관심 탭에서 캘린더로 받을 수 있어요.</Link>
+      )}
+    </p>
   );
 }
 
@@ -43,6 +67,7 @@ function Body({ c }: { c: Detail }) {
       <section className="detail-head">
         <p className="muted small">{[c.regionName, HOUSING_TYPE_LABELS[c.housingType]].join(' · ')}</p>
         <h2 className="detail-title">{c.name}</h2>
+        <WatchHint id={c.id} />
       </section>
 
       {facts.length > 0 && (

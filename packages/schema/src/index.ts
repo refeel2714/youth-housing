@@ -73,5 +73,7 @@ export type IncomeStandard = z.infer<typeof incomeStandard>;
 export const feedSelection = z.object({
   noticeIds: z.array(z.string().uuid()).max(FEED_LIMITS.notices).default([]),
   regionCodes: z.array(regionCode).max(FEED_LIMITS.regions).default([]),
+  // 예전 앱은 안 보낸다(빈 목록)
+  complexIds: z.array(z.string().uuid()).max(FEED_LIMITS.complexes).default([]),
   alarmDays: z.array(z.number().int().min(0).max(FEED_LIMITS.alarmMaxDays)).max(FEED_LIMITS.alarms).default([1]),
 }).strict();

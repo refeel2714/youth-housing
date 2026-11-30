@@ -31,7 +31,7 @@ export function Settings() {
     }
   };
 
-  const hasWatch = w.notices.length > 0 || w.regions.length > 0 || !!w.feed;
+  const hasWatch = w.notices.length > 0 || w.regions.length > 0 || w.complexes.length > 0 || !!w.feed;
 
   return (
     <main className="page settings">
@@ -71,6 +71,7 @@ export function Settings() {
         <ul className="settings-list">
           <li><span>관심 공고</span><span className="muted">{w.notices.length}개</span></li>
           <li><span>관심 지역</span><span className="muted">{w.regions.length}곳</span></li>
+          <li><span>관심 단지</span><span className="muted">{w.complexes.length}곳</span></li>
           <li><span>캘린더 구독</span><span className="muted">{w.feed ? '켜짐' : '꺼짐'}</span></li>
           <li><Link to="/watch" className="row-link">관심 탭에서 바꾸기<span aria-hidden>›</span></Link></li>
           {w.feed && (
