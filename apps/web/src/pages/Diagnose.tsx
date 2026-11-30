@@ -11,6 +11,8 @@ import { getProfile, OUTSIDE_METRO, saveProfile } from '../profile/store';
 const THIS_YEAR = Number(new Date().toISOString().slice(0, 4));
 /** 만 16~50세 정도. 청년 주택은 대부분 만 19~39세 */
 const YEARS = Array.from({ length: 35 }, (_, i) => THIS_YEAR - 16 - i);
+/** 혼인 연도: 올해부터 30년 전까지 */
+const MARRIAGE_YEARS = Array.from({ length: 31 }, (_, i) => THIS_YEAR - i);
 const SIDOS = [
   { code: '11000', label: '서울' },
   { code: '41000', label: '경기' },
@@ -140,7 +142,34 @@ export function Diagnose() {
 
         <Field label="나는">
           <Chips label="혼인 여부" options={[{ v: false, label: '미혼' }, { v: true, label: '기혼' }]}
-            value={p.isMarried} onChange={v => set('isMarried', v)} />
+            value={p.isMarried} onChange={v => {
+              set('isMarried', v);
+              // 기혼이 아니면 혼인 연월은 지운다(판정에 남지 않게)
+              if (v !== true) { set('marriageYear', undefined); set('marriageMonth', undefined); }
+            }} />
+          {p.isMarried && (
+            <>
+              <div className="inline">
+                <select
+                  aria-label="혼인 신고 연도"
+                  value={p.marriageYear ?? ''}
+                  onChange={e => set('marriageYear', e.target.value ? Number(e.target.value) : undefined)}
+                >
+                  <option value="">혼인 연도</option>
+                  {MARRIAGE_YEARS.map(y => <option key={y} value={y}>{y}년</option>)}
+                </select>
+                <select
+                  aria-label="혼인 신고 월(선택)"
+                  value={p.marriageMonth ?? ''}
+                  onChange={e => set('marriageMonth', e.target.value ? Number(e.target.value) : undefined)}
+                >
+                  <option value="">월(선택)</option>
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map(m => <option key={m} value={m}>{m}월</option>)}
+                </select>
+              </div>
+              <Hint>혼인신고 기준이에요. 신혼부부 공급은 대개 ‘혼인 7년 이내’만 받아요.</Hint>
+            </>
+          )}
           <Chips label="학생 여부" options={[{ v: true, label: '대학생·취업준비생' }, { v: false, label: '학생 아님' }]}
             value={p.isStudent} onChange={v => set('isStudent', v)} />
         </Field>

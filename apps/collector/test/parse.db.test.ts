@@ -28,7 +28,7 @@ const result: Extraction = {
     homelessScope: 'self', incomeBasis: 'urban_worker', incomeYear: 2025,
     incomePct: [1, 2, 3, 4, 5, 6, 7, 8].map(h => ({ householdSize: h, pct: 100 })),
     assetMaxWon: 337_000_000, carValueMaxWon: null,
-    studentOnly: false, unmarriedOnly: true, marriedOnly: false, allowEngaged: false, householderOnly: false, sourceClause: '청년 계층',
+    studentOnly: false, unmarriedOnly: true, marriedOnly: false, allowEngaged: false, householderOnly: false, marriedWithinYears: null, sourceClause: '청년 계층',
   }],
   notes: null,
 };

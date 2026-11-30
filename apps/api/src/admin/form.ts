@@ -33,6 +33,7 @@ export interface RuleForm {
   assetMaxMan: string;      // 만원
   carMaxMan: string;        // 만원
   extra: Record<ExtraKey, boolean>;
+  marriedYears: string;     // 혼인 N년 이내(기혼만일 때), '' = 기간 제한 없음
   sourceClause: string;
   del: boolean;
 }
@@ -72,7 +73,7 @@ export interface RuleInput {
   incomePctByHousehold: Record<string, number> | null;
   assetMax: number | null;
   carValueMax: number | null;
-  extra: Partial<Record<ExtraKey, true>>;
+  extra: Partial<Record<ExtraKey, true>> & { marriedWithinYears?: number };
   sourceClause: string | null;
 }
 
@@ -97,7 +98,7 @@ export const emptyRule = (): RuleForm => ({
   targetGroup: 'youth', variant: '', ageMin: '', ageMax: '', ageRefDate: '', residenceCodes: '', homelessScope: '',
   incomeBasis: '', incomeYear: '', incomePct: '', assetMaxMan: '', carMaxMan: '',
   extra: { studentOnly: false, unmarriedOnly: false, marriedOnly: false, allowEngaged: false, householderOnly: false },
-  sourceClause: '', del: false,
+  marriedYears: '', sourceClause: '', del: false,
 });
 
 // ── 요청 본문 → NoticeForm ─────────────────────────────
@@ -136,6 +137,7 @@ export function formFromBody(b: Body): NoticeForm {
       incomeBasis: str(b, p + 'incomeBasis'), incomeYear: str(b, p + 'incomeYear'), incomePct: str(b, p + 'incomePct'),
       assetMaxMan: str(b, p + 'assetMaxMan'), carMaxMan: str(b, p + 'carMaxMan'),
       extra: Object.fromEntries(EXTRA_KEYS.map(k => [k, flag(b, p + k)])) as Record<ExtraKey, boolean>,
+      marriedYears: str(b, p + 'marriedYears'),
       sourceClause: str(b, p + 'sourceClause'), del: flag(b, p + 'del'),
     });
   }
@@ -321,6 +323,9 @@ export function parseNoticeForm(f: NoticeForm, ctx: ParseContext, opts: { approv
     if (carValueMax === 'error') e[p + 'carMaxMan'] = '만원 단위 숫자';
     if (r.extra.unmarriedOnly && r.extra.marriedOnly) e[p + 'extra'] = '미혼만·기혼만을 함께 고를 수 없습니다';
     else if (r.extra.allowEngaged && !r.extra.marriedOnly) e[p + 'extra'] = '예비신혼 허용은 기혼만과 함께 고릅니다';
+    const marriedYears = intOrNull(r.marriedYears, 1, 20);
+    if (marriedYears === 'error') e[p + 'marriedYears'] = '1~20';
+    else if (marriedYears !== null && !r.extra.marriedOnly) e[p + 'marriedYears'] = '혼인 기간은 기혼만과 함께 넣습니다';
     if (r.sourceClause.length > 4000) e[p + 'sourceClause'] = '4000자까지';
     if (Object.keys(e).length > before) return;
 
@@ -331,7 +336,10 @@ export function parseNoticeForm(f: NoticeForm, ctx: ParseContext, opts: { approv
       homelessScope: (r.homelessScope || null) as HomelessScope | null,
       incomeBasis, incomeYear, incomePctByHousehold: pct,
       assetMax: assetMax as number | null, carValueMax: carValueMax as number | null,
-      extra: Object.fromEntries(EXTRA_KEYS.filter(k => r.extra[k]).map(k => [k, true])),
+      extra: {
+        ...Object.fromEntries(EXTRA_KEYS.filter(k => r.extra[k]).map(k => [k, true])),
+        ...(typeof marriedYears === 'number' ? { marriedWithinYears: marriedYears } : {}),
+      },
       sourceClause: r.sourceClause || null,
     });
   });

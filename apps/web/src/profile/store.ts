@@ -34,6 +34,8 @@ export function sanitize(raw: unknown): Profile {
     carBand: code(p.carBand, CAR_BANDS),
     isStudent: bool(p.isStudent),
     isMarried: bool(p.isMarried),
+    marriageYear: p.isMarried === true ? int(p.marriageYear, 1970, 2100) : undefined,
+    marriageMonth: p.isMarried === true ? int(p.marriageMonth, 1, 12) : undefined,
   };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as Profile;
 }
@@ -85,5 +87,7 @@ export function missingFields(p: Profile): string[] {
     ['birthYear', '출생연도'], ['regionCode', '사는 곳'], ['homelessScope', '주택 보유'],
     ['householdSize', '가구원 수'], ['incomeBand', '소득'], ['assetBand', '자산'], ['isMarried', '혼인 여부'],
   ];
-  return m.filter(([k]) => p[k] === undefined).map(([, label]) => label);
+  const out = m.filter(([k]) => p[k] === undefined).map(([, label]) => label);
+  if (p.isMarried && p.marriageYear === undefined) out.push('혼인 연도');
+  return out;
 }

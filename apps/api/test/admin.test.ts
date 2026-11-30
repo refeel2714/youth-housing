@@ -115,6 +115,18 @@ describe('검수 폼 검사', () => {
     const ok = parseNoticeForm(f, ctx, { approve: false });
     expect(ok.ok && ok.value.rules[0]!.extra).toEqual({ marriedOnly: true, allowEngaged: true });
   });
+  it('혼인 기간은 기혼만과 함께, 1~20년', () => {
+    const f = base();
+    f.rules = [{ ...emptyRule(), marriedYears: '7' }];
+    const bad = parseNoticeForm(f, ctx, { approve: false });
+    expect(!bad.ok && Object.keys(bad.errors)).toEqual(['r0.marriedYears']);
+    f.rules = [{ ...emptyRule(), marriedYears: '7', extra: { ...emptyRule().extra, marriedOnly: true } }];
+    const ok = parseNoticeForm(f, ctx, { approve: false });
+    expect(ok.ok && ok.value.rules[0]!.extra).toEqual({ marriedOnly: true, marriedWithinYears: 7 });
+    f.rules = [{ ...emptyRule(), marriedYears: '30', extra: { ...emptyRule().extra, marriedOnly: true } }];
+    const big = parseNoticeForm(f, ctx, { approve: false });
+    expect(!big.ok && big.errors['r0.marriedYears']).toBe('1~20');
+  });
   it('요청 본문 → 폼(번호 붙은 행, 체크박스, 지역 여러 개)', () => {
     const f = formFromBody({
       title: ' 제목 ', housingType: 'happy_house', urlOriginal: 'https://x.test', region: ['11590', '11590', '41117'],

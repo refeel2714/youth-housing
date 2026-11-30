@@ -8,6 +8,10 @@ describe('기기 저장 조건 정리', () => {
       householdSize: 9, incomeBand: 'i1', assetBand: 'zz', carBand: 'c0', isMarried: 'no', isStudent: false,
     })).toEqual({ birthYear: 1998, incomeBand: 'i1', carBand: 'c0', isStudent: false });
   });
+  it('혼인 연월은 기혼일 때만 남긴다', () => {
+    expect(sanitize({ isMarried: true, marriageYear: 2021, marriageMonth: 13 })).toEqual({ isMarried: true, marriageYear: 2021 });
+    expect(sanitize({ isMarried: false, marriageYear: 2021, marriageMonth: 3 })).toEqual({ isMarried: false });
+  });
   it('수도권 외 표시는 지역 코드로 통과', () => expect(sanitize({ regionCode: OUTSIDE_METRO })).toEqual({ regionCode: OUTSIDE_METRO }));
   it('깨진 값이면 빈 조건', () => expect(sanitize(null)).toEqual({}));
 });
