@@ -7,7 +7,8 @@ import type { NoticeVerdict } from '@yh/eligibility';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { SIDO_OPTIONS, TYPE_CHIPS, type useFilter } from '../lib/filter';
-import { useProfile } from '../profile/store';
+import type { Near } from '../profile/near';
+import { PLACE_LABELS, useProfile } from '../profile/store';
 
 export function KindLabel({ kind, seq = 1 }: { kind: ScheduleKind; seq?: number }) {
   return (
@@ -82,6 +83,15 @@ export const VERDICT_LABELS: Record<NoticeVerdict, string> = {
 
 export function VerdictBadge({ result }: { result: NoticeVerdict }) {
   return <span className={`badge verdict-${result}`}>{VERDICT_LABELS[result]}</span>;
+}
+
+/** 자주 가는 곳에서 지하철 20분 안인 주택 */
+export function NearBadge({ near }: { near: Near }) {
+  return (
+    <span className="badge near" title={`${PLACE_LABELS[near.place]}에서 ${near.station}역까지 지하철 약 ${near.minutes}분`}>
+      추천 · {PLACE_LABELS[near.place]} {near.minutes === 0 ? '같은 역' : `${near.minutes}분`}
+    </span>
+  );
 }
 
 /** 관심 공고·관심 단지 공고 표시(목록 줄 맨 앞) */

@@ -164,6 +164,8 @@ export interface RegionView { code: string; sido: string; sigungu: string | null
 /** 30초 진단 묶음(GET /api/eligibility). 판정은 화면에서 @yh/eligibility 로 한다 */
 export interface EligibilityNotice extends NoticeSummary {
   rules: EligibilityRule[];
+  /** 주택 가까운 지하철역(@yh/subway 역 키). 단지 이름·가까운 역·제목의 'OO역'에서 찾는다. 못 찾으면 빈 배열 */
+  stations: string[];
 }
 export interface EligibilityBundleResponse {
   items: EligibilityNotice[];

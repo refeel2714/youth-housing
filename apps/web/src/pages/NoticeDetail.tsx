@@ -8,7 +8,10 @@ import { BackButton, Empty, ErrorState, ExternalButton, KindLabel, Loading, Stat
 import { daysUntil, ddayLabel, fmtDate, todayKst } from '../lib/dates';
 import { fmtSchedule, fmtWon } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
-import { useProfile } from '../profile/store';
+import { commutes, stationsIn } from '../profile/near';
+import { PLACE_LABELS, usePlaces, useProfile } from '../profile/store';
+import { NEAR_MINUTES } from '@yh/subway';
+import { subway } from '@yh/subway/data';
 import { isWatched, toggleNotice, useWatch } from '../watch/store';
 
 export function NoticeDetail() {
@@ -39,6 +42,38 @@ function WatchButton({ id, title }: { id: string; title: string }) {
     <button type="button" className={`watch-btn${on ? ' on' : ''}`} aria-pressed={on} onClick={() => toggleNotice({ id, title })}>
       <span aria-hidden>{on ? '★' : '☆'}</span> 관심
     </button>
+  );
+}
+
+/** 주택 가까운 역과, 자주 가는 곳에서 지하철로 걸리는 시간(어림) */
+function Commutes({ d }: { d: Detail }) {
+  const places = usePlaces();
+  const stations = stationsIn([...d.complexes.flatMap(c => [c.nearestStation && `${c.nearestStation.replace(/역$/, '')}역`, c.name]), d.title]);
+  if (!stations.length) return null;
+  const rows = commutes(places, stations);
+  const names = stations.map(k => `${subway().station(k)!.name}역`).join(', ');
+  return (
+    <section className="card">
+      <h3>지하철</h3>
+      <p className="small">가까운 역: {names}</p>
+      {rows.length > 0 ? (
+        <>
+          <ul className="commute">
+            {rows.map(r => (
+              <li key={r.place}>
+                <span>{PLACE_LABELS[r.place]}({r.from}역) → {r.to}역</span>
+                <span className={r.minutes !== null && r.minutes <= NEAR_MINUTES ? 'near' : 'muted'}>
+                  {r.minutes === null ? '지하철로 못 가요' : r.minutes === 0 ? '같은 역' : `약 ${r.minutes}분`}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">타는 시간과 갈아타기만 어림한 값이에요(기다리는 시간 제외). {NEAR_MINUTES}분 안이면 목록에 ‘추천’을 붙여요. 역 정보 © OpenStreetMap 기여자</p>
+        </>
+      ) : (
+        <p className="muted small"><Link to="/diagnose" className="link">자격 진단에서 집·직장 역을 넣으면</Link> 걸리는 시간을 보여 드려요.</p>
+      )}
+    </section>
   );
 }
 
@@ -111,6 +146,8 @@ function Body({ d }: { d: Detail }) {
           </ul>
         </section>
       )}
+
+      <Commutes d={d} />
 
       {d.units.length > 0 && (
         <section className="card">

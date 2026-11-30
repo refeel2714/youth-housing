@@ -3,7 +3,7 @@ import { ASSET_BANDS, CAR_BANDS, findBand, INCOME_BANDS, isAutoRule, keyReasons,
 import { TARGET_GROUP_LABELS, type RegionView } from '@yh/schema/constants';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import { Empty, ErrorState, Loading, StatusBadge, TypeBadge, VerdictBadge } from '../components/ui';
+import { Empty, ErrorState, Loading, NearBadge, StatusBadge, TypeBadge, VerdictBadge } from '../components/ui';
 import { daysUntil, ddayLabel, todayKst } from '../lib/dates';
 import { useFilter } from '../lib/filter';
 import { fmtSchedule } from '../lib/format';
@@ -114,6 +114,7 @@ function ResultCard({ j }: { j: Judged }) {
     <Link to={`/notices/${n.id}`} className="list-item">
       <div className="row">
         <VerdictBadge result={judgement.result} />
+        {j.near && <NearBadge near={j.near} />}
         <StatusBadge status={n.status}>{dday !== null && dday >= 0 ? ` ${ddayLabel(dday)}` : ''}</StatusBadge>
         <TypeBadge type={n.housingType} />
       </div>

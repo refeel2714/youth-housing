@@ -11,6 +11,7 @@
 | `apps/collector` | 공고 수집·LLM 파싱 배치 |
 | `packages/eligibility` | 자격 판정 순수 함수. 브라우저·서버 공용, 외부 의존성 없음 |
 | `packages/schema` | DB enum과 같은 상수, zod 스키마, 타입 |
+| `packages/subway` | 수도권 전철 역·구간(OpenStreetMap)과 최소 이동 시간 계산. 브라우저·서버 공용 |
 | `packages/db` | postgres.js 연결(api·collector 전용, web import 금지) |
 | `supabase/` | 마이그레이션(적용된 파일은 수정 금지, 새 파일로만 변경)과 시드 |
 
@@ -49,6 +50,15 @@ DB: `supabase link` 후 `supabase db push`, 시드는 처음 한 번 `psql "$DIR
 - 예시 공고로 화면 보기: `psql "$DATABASE_URL" -f supabase/dev-fixtures.sql` (실행한 날 기준 상대 날짜, 제목이 `[예시]`, 다시 넣으면 갈아 끼움).
 - 웹 번들은 zod 가 딸려 오지 않도록 `@yh/schema/constants`만 import 한다.
 - API DB 테스트: `TEST_DATABASE_URL=... pnpm --filter @yh/api test`
+
+## 지하철 20분 추천
+
+자격 진단(`/diagnose`)의 '자주 가는 곳(선택)'에 집·직장·선호 위치를 지하철역으로 넣으면, 그 역에서 지하철로 20분 안에 닿는 주택 공고에 '추천 · 직장 12분' 표시를 붙인다(목록·달력·진단 결과). 공고 상세에는 장소별 걸리는 시간이 나온다.
+
+- 역은 진단 조건과 함께 기기 저장소(`yh.profile.v1`의 `places`)에만 둔다. 서버로 보내지 않는다.
+- 주택 쪽 역: `/api/eligibility`가 공고마다 `stations`를 준다. 단지의 가까운 역(`complexes.nearest_station`) → 단지 이름 → 공고 제목에서 'OO역'을 찾는다. 서울 역세권 청년주택은 대부분 잡히고, 역 이름이 없는 LH 단지는 아직 못 잡는다(주소 → 좌표 변환이 붙으면 `stations[].lat/lon`으로 가까운 역을 고를 수 있다).
+- 시간은 어림값: 역 사이 직선거리로 구간 시간(정차 0.6분 + 1km당 1.3분, GTX 1km당 0.6분), 갈아타기 5분, 기다리는 시간 제외. 2호선 한 바퀴가 실제와 몇 분 차이.
+- 데이터: `packages/subway/data/subway.json`(© OpenStreetMap contributors, ODbL). 새로 만들려면 `packages/subway/src/build.ts`의 `OVERPASS_QUERY`를 Overpass에서 실행해 JSON으로 받은 뒤 `pnpm --filter @yh/subway build-data <받은 파일>`.
 
 ## 관심·캘린더 구독 (`/watch`)
 

@@ -143,6 +143,10 @@ describe.skipIf(!url)('public routes (DB)', () => {
     expect(byExt('강남구')?.status).toBe('closed'); // 25일 전 마감 → 포함
     expect(byExt('수원영통')!.rules.map(r => r.targetGroup).sort()).toEqual(['student', 'youth']);
     expect(byExt('고양')!.rules).toEqual([]);
+    // 주택 가까운 역: 단지의 가까운 역·단지 이름·제목에서
+    expect(byExt('동대문구')!.stations).toEqual(['청량리']);
+    expect(byExt('수원영통')!.stations).toEqual(['영통']);
+    expect(byExt('고양')!.stations).toEqual([]);
     expect(body.incomeStandards.some(s => s.basis === 'median' && s.year === 2026 && s.householdSize === 1)).toBe(true);
   });
 

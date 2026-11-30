@@ -4,6 +4,7 @@
 //   'all' 은 모든 소스, 'api' 는 날짜가 정형화된 API 소스(LH)만, 'off' 는 검수 완료만.
 //   미검수 공고의 자격 규칙(수집기가 본문에서 자동 정리한 것)은 verified=false 로 내려가고, 화면이 "자동 정리"로 표시한다.
 // PUBLIC_SHOW_UNVERIFIED=1 이면 반려 말고 전부 보여 준다(개발·수집 결과 확인용, 운영 금지).
+import { subway } from '@yh/subway/data';
 import type { Sql } from '@yh/db';
 import type {
   CalendarItem, ComplexDetail, ComplexRef, EligibilityBundleResponse, EligibilityRule, HousingType, IncomeStandard, NoticeDetail, NoticeStatus,
@@ -334,10 +335,30 @@ export async function eligibilityBundle(sql: Sql, v: Visibility, recentDays = 60
   const rules = await rulesFor(sql, rows.map(r => r.id));
   const byNotice = new Map<string, EligibilityRule[]>();
   for (const r of rules) byNotice.set(r.noticeId, [...(byNotice.get(r.noticeId) ?? []), r.rule]);
+  const stations = await stationsFor(sql, rows);
   return {
-    items: rows.map(r => ({ ...summaryView(r), rules: byNotice.get(r.id) ?? [] })),
+    items: rows.map(r => ({ ...summaryView(r), rules: byNotice.get(r.id) ?? [], stations: stations.get(r.id) ?? [] })),
     incomeStandards: await standardsFor(sql, rules.map(r => r.rule)),
   };
+}
+
+/** 공고마다 주택 가까운 역. 단지의 가까운 역 → 단지 이름 → 공고 제목 순으로 'OO역'을 찾는다 */
+async function stationsFor(sql: Sql, rows: { id: string; title: string }[]): Promise<Map<string, string[]>> {
+  const ids = rows.map(r => r.id);
+  const complexes = ids.length ? await sql<{ notice_id: string; name: string; nearest_station: string | null }[]>`
+    select nc.notice_id, c.name, c.nearest_station
+    from notice_complexes nc join complexes c on c.id = nc.complex_id
+    where nc.notice_id = any(${ids}::uuid[])` : [];
+  const texts = new Map<string, string[]>();
+  for (const c of complexes) {
+    texts.set(c.notice_id, [...(texts.get(c.notice_id) ?? []), c.nearest_station ? `${c.nearest_station.replace(/역$/, '')}역` : '', c.name]);
+  }
+  const net = subway();
+  return new Map(rows.map(r => {
+    const keys = new Set<string>();
+    for (const t of [...(texts.get(r.id) ?? []), r.title]) for (const s of net.mentioned(t)) keys.add(s.key);
+    return [r.id, [...keys]];
+  }));
 }
 
 export async function listRegions(sql: Sql): Promise<RegionView[]> {

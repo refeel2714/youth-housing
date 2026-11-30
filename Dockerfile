@@ -15,6 +15,7 @@ COPY apps/collector/package.json apps/collector/
 COPY packages/schema/package.json packages/schema/
 COPY packages/eligibility/package.json packages/eligibility/
 COPY packages/db/package.json packages/db/
+COPY packages/subway/package.json packages/subway/
 RUN pnpm install --frozen-lockfile
 
 COPY . .
