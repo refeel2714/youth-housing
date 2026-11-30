@@ -43,7 +43,10 @@ export interface ParseOptions {
 }
 
 export type RelatedDocs = (n: { sourceCode: string; title: string; publishedAt: string | null; rawText: string }) =>
-  Promise<{ docs: { name: string; url: string }[]; note: string | null }>;
+  Promise<{ docs: { name: string; url: string }[]; note: string | null; origin?: RelatedOrigin | null }>;
+
+/** 함께 읽힌 최초 모집공고(검수 화면에 링크로 보인다) */
+export interface RelatedOrigin { title: string; posted: string; url: string }
 
 /** 한 번에 보내는 PDF 합계 상한(요청 크기 32MB, base64 로 4/3 배가 되는 것을 감안) */
 export const MAX_DOCS_TOTAL_BYTES = 20 * 1024 * 1024;
@@ -67,8 +70,10 @@ export function inputHash(model: string, n: { title: string; raw_text: string },
 const isPdf = (b: Buffer) => b.subarray(0, 5).toString('latin1') === '%PDF-';
 
 /** 첨부 공고문 PDF 내려받기. 실패한 것은 빼고 경고로 */
-async function loadDocuments(n: QueueRow, o: ParseOptions): Promise<{ docs: ParseDocument[]; warnings: string[] }> {
-  if (o.attachments === false) return { docs: [], warnings: [] };
+async function loadDocuments(n: QueueRow, o: ParseOptions):
+  Promise<{ docs: ParseDocument[]; warnings: string[]; origin: RelatedOrigin | null }> {
+  if (o.attachments === false) return { docs: [], warnings: [], origin: null };
+  let origin: RelatedOrigin | null = null;
   const fetchDoc = o.fetchDoc ?? (url => httpBuffer(url, { maxBytes: MAX_PDF_BYTES }));
   const docs: ParseDocument[] = [];
   const warnings: string[] = [];
@@ -77,6 +82,7 @@ async function loadDocuments(n: QueueRow, o: ParseOptions): Promise<{ docs: Pars
     try {
       const rel = await o.relatedDocs({ sourceCode: n.source_code, title: n.title, publishedAt: n.published_at, rawText: n.raw_text });
       if (rel.note) warnings.push(rel.note);
+      origin = rel.origin ?? null;
       wanted.push(...rel.docs.filter(d => !wanted.some(w => w.url === d.url)));
     } catch (e) {
       warnings.push(`관련 공고문 찾기 실패: ${(e as Error).message}`);
@@ -94,7 +100,7 @@ async function loadDocuments(n: QueueRow, o: ParseOptions): Promise<{ docs: Pars
       warnings.push(`첨부 "${a.name}" 내려받기 실패: ${(e as Error).message}`);
     }
   }
-  return { docs, warnings };
+  return { docs, warnings, origin };
 }
 
 async function queue(sql: Sql, o: ParseOptions): Promise<QueueRow[]> {
@@ -136,7 +142,7 @@ function withSeq(list: CollectedSchedule[]) {
 type SaveResult = 'saved' | 'stale';
 
 async function save(
-  sql: Sql, n: QueueRow, out: ParseOutput, conv: Converted, hash: string, now: Date, force: boolean, docNames: string[],
+  sql: Sql, n: QueueRow, out: ParseOutput, conv: Converted, hash: string, now: Date, force: boolean, docNames: string[], origin: RelatedOrigin | null,
 ): Promise<SaveResult> {
   return sql.begin(async tx => {
     const [cur] = await tx<{ content_hash: string | null; parsed_hash: string | null; parse_status: string; status: NoticeStatus }[]>`
@@ -148,7 +154,7 @@ async function save(
     await tx`
       insert into notice_parses (notice_id, model, prompt_version, input_hash, output)
       values (${n.id}, ${out.model}, ${PROMPT_VERSION}, ${hash},
-              ${tx.json({ extraction: out.extraction, warnings: conv.warnings, documents: docNames, usage: out.usage } as never)})`;
+              ${tx.json({ extraction: out.extraction, warnings: conv.warnings, documents: docNames, ...(origin ? { origin } : {}), usage: out.usage } as never)})`;
 
     await tx`delete from eligibility_rules where notice_id = ${n.id}`;
     for (const r of conv.rules) {
@@ -210,7 +216,7 @@ export async function parsePending(sql: Sql, o: ParseOptions): Promise<ParseCoun
   o.log(`[parse] ${rows.length}건 정리 시작(${o.model}, 프롬프트 ${PROMPT_VERSION})`);
 
   for (const n of rows) {
-    let { docs, warnings: docWarnings } = await loadDocuments(n, o);
+    let { docs, warnings: docWarnings, origin } = await loadDocuments(n, o);
     let hash = inputHash(o.model, n, docs);
     let out = await cachedOutput(sql, n.id, hash);
     const fromCache = out !== null;
@@ -248,7 +254,7 @@ export async function parsePending(sql: Sql, o: ParseOptions): Promise<ParseCoun
       counts.parsed++;
       continue;
     }
-    const r = await save(sql, n, out, conv, hash, now, Boolean(o.ids?.length), docNames);
+    const r = await save(sql, n, out, conv, hash, now, Boolean(o.ids?.length), docNames, docs.some(d => d.name.startsWith('최초 모집공고: ')) ? origin : null);
     if (r === 'stale') { counts.skipped++; o.log(`  건너뜀 ${n.title}: 정리 중에 본문·검수 상태가 바뀜`); continue; }
     if (fromCache) counts.cached++; else counts.parsed++;
     o.log(`  ${n.title}: ${summary}${fromCache ? ' (이전 결과 재사용)' : ''}`);

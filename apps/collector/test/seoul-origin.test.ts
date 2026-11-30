@@ -97,6 +97,7 @@ describe('seoulOriginResolver', () => {
     expect(await r(n)).toEqual({
       docs: [{ name: '최초 모집공고: 입주자 모집공고문.pdf', url: 'u1' }],
       note: '최초 모집공고: [민간임대] 회기역 하트리움 최초 모집공고 (2025-03-01)',
+      origin: { title: '[민간임대] 회기역 하트리움 최초 모집공고', posted: '2025-03-01', url: expect.stringContaining('boardId=1&') },
     });
     await r(n);
     expect(built).toBe(1);

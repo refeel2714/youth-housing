@@ -28,7 +28,7 @@ const result: Extraction = {
     homelessScope: 'self', incomeBasis: 'urban_worker', incomeYear: 2025,
     incomePct: [1, 2, 3, 4, 5, 6, 7, 8].map(h => ({ householdSize: h, pct: 100 })),
     assetMaxWon: 337_000_000, carValueMaxWon: null,
-    studentOnly: false, unmarriedOnly: true, marriedOnly: false, householderOnly: false, sourceClause: '청년 계층',
+    studentOnly: false, unmarriedOnly: true, marriedOnly: false, allowEngaged: false, householderOnly: false, sourceClause: '청년 계층',
   }],
   notes: null,
 };
@@ -181,13 +181,17 @@ describe.skipIf(!url)('parsePending (DB)', () => {
     let asked: Parameters<RelatedDocs>[0] | null = null;
     const relatedDocs: RelatedDocs = async q => {
       asked = q;
-      return { docs: [{ name: '최초 모집공고: 모집공고문.pdf', url: 'https://x.invalid/origin' }], note: '최초 모집공고: 회기역 (2025-03-01)' };
+      return {
+        docs: [{ name: '최초 모집공고: 모집공고문.pdf', url: 'https://x.invalid/origin' }], note: '최초 모집공고: 회기역 (2025-03-01)',
+        origin: { title: '회기역', posted: '2025-03-01', url: 'https://x.invalid/view' },
+      };
     };
     expect(await run(fake, { relatedDocs })).toMatchObject({ parsed: 1 });
     expect(asked).toMatchObject({ sourceCode: 'SEOUL_HOUSING', publishedAt: '2026-11-26' });
     expect(seen[0]!.documents!.map(d => d.name)).toEqual(['추가모집공고문.pdf', '최초 모집공고: 모집공고문.pdf']);
     const [p] = await sql`select output from notice_parses where notice_id = ${scope[0]!}`;
     expect(p!.output.warnings).toEqual(['최초 모집공고: 회기역 (2025-03-01)']);
+    expect(p!.output.origin).toEqual({ title: '회기역', posted: '2025-03-01', url: 'https://x.invalid/view' });
   });
 
   it('관련 공고문 찾기가 실패해도 본문·첨부로 정리한다', async () => {

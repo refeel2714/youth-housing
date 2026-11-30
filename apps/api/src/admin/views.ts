@@ -18,8 +18,15 @@ const PARSE_LABELS: Record<ParseStatus, string> = {
 };
 const HOMELESS_LABELS: Record<string, string> = { self: '본인 무주택', household: '세대 전원 무주택', none: '조건 없음' };
 const INCOME_LABELS: Record<string, string> = { median: '기준중위소득', urban_worker: '도시근로자 월평균소득' };
+/** notice_parses.output.origin(서울 추가모집이 함께 읽은 최초 모집공고). 주소는 http(s) 만 */
+function originOf(output: unknown): { title: string; posted: string; url: string } | null {
+  const g = (output as { origin?: { title?: unknown; posted?: unknown; url?: unknown } } | null)?.origin;
+  if (!g || typeof g.title !== 'string' || typeof g.url !== 'string' || !/^https?:\/\//.test(g.url)) return null;
+  return { title: g.title, posted: typeof g.posted === 'string' ? g.posted : '', url: g.url };
+}
+
 const EXTRA_LABELS: Record<string, string> = {
-  studentOnly: '학생만', unmarriedOnly: '미혼만', marriedOnly: '기혼만', householderOnly: '세대주만',
+  studentOnly: '학생만', unmarriedOnly: '미혼만', marriedOnly: '기혼만', allowEngaged: '예비신혼 허용', householderOnly: '세대주만',
 };
 
 const CSS = `
@@ -235,6 +242,7 @@ export function noticePage(o: {
   seenHash: string | null; flash?: string;
 }): H {
   const { meta, units, latestParse } = o.loaded;
+  const parseOrigin = originOf(latestParse?.output);
   const f = o.form;
   const e = o.errors;
   const schedules = [...f.schedules, emptySchedule(), emptySchedule()];
@@ -253,7 +261,9 @@ ${hasErrors ? html`<p class="err-box">입력을 확인해 주세요. ${e.schedul
 <section class="source">
 <h2>수집 원문</h2>
 <p><a href="${f.urlOriginal}" target="_blank" rel="noopener noreferrer">원문 페이지 열기 ↗</a>
-${f.urlApply ? html` · <a href="${f.urlApply}" target="_blank" rel="noopener noreferrer">신청 페이지 ↗</a>` : ''}</p>
+${f.urlApply ? html` · <a href="${f.urlApply}" target="_blank" rel="noopener noreferrer">신청 페이지 ↗</a>` : ''}
+${parseOrigin ? html` · <a href="${parseOrigin.url}" target="_blank" rel="noopener noreferrer">최초 모집공고 ↗</a>` : ''}</p>
+${parseOrigin ? html`<p class="hint">자동 정리 때 같은 단지 최초 모집공고(${parseOrigin.title}, ${parseOrigin.posted})를 함께 읽었습니다. 이 공고가 생략한 자격은 거기서 옮겼으니 확인해 주세요.</p>` : ''}
 ${meta.rawText ? html`<pre>${highlight(meta.rawText)}</pre>` : html`<p class="hint">수집된 본문이 없습니다. 원문 페이지에서 확인해 주세요.</p>`}
 ${latestParse ? html`<details style="margin-top:16px"><summary class="meta">자동 정리 결과 (${latestParse.model}, ${latestParse.createdAt})</summary>
 <pre>${JSON.stringify(latestParse.output, null, 2)}</pre></details>` : ''}

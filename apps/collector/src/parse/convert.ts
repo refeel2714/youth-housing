@@ -129,10 +129,11 @@ function convertRule(r: ExtractedRule, regions: RegionResolver, warn: (m: string
   if (r.studentOnly) extra.studentOnly = true;
   if (r.unmarriedOnly) extra.unmarriedOnly = true;
   if (r.marriedOnly) extra.marriedOnly = true;
+  if (r.marriedOnly && r.allowEngaged) extra.allowEngaged = true;
   if (r.householderOnly) extra.householderOnly = true;
   if (extra.unmarriedOnly && extra.marriedOnly) {
     warn(`${label}: 미혼만·기혼만이 함께 있어 둘 다 뺌`);
-    delete extra.unmarriedOnly; delete extra.marriedOnly;
+    delete extra.unmarriedOnly; delete extra.marriedOnly; delete extra.allowEngaged;
   }
 
   return {

@@ -109,6 +109,15 @@ describe.skipIf(!url)('admin routes (DB)', () => {
     expect(m!.parsed_hash).toBeNull();
   });
 
+  it('자동 정리가 최초 모집공고를 함께 읽었으면 검수 화면에 링크를 보인다', async () => {
+    await sql`insert into notice_parses (notice_id, model, prompt_version, input_hash, output)
+      values (${id}, 'm', 'v', 'h-origin', ${sql.json({ extraction: {}, origin: { title: '루미노816 최초모집공고', posted: '2024-09-23', url: 'https://soco.example/view?boardId=1' } })})`;
+    const page = await (await get(`/admin/notices/${id}`)).text();
+    expect(page).toContain('https://soco.example/view?boardId=1');
+    expect(page).toContain('루미노816 최초모집공고, 2024-09-23');
+    await sql`delete from notice_parses where notice_id = ${id} and input_hash = 'h-origin'`;
+  });
+
   it('승인: 일정 upsert(id 유지)·규칙·지역 확장·공개 API 노출', async () => {
     const [before] = await sql<{ id: string }[]>`select id from schedules where notice_id = ${id} and kind = 'apply_start'`;
     const res = await post(`/admin/notices/${id}`, form({ action: 'approve' }));
