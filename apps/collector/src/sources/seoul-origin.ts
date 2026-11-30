@@ -65,8 +65,19 @@ export function nameTokens(title: string): string[] {
 }
 
 /**
+ * 낱말 a 가 낱말 b 의 일부인지. 3자 이상은 어디든, 2자는 앞이나 끝에 붙을 때만
+ * (이름이 바뀐 단지: "천호역 한강 리슈빌" 최초 → "천호역 천호한강청년주택" 추가모집의 "한강" ⊂ "천호한강").
+ * 2자 낱말 하나로는 점수가 5 를 못 넘으므로 역 이름 같은 다른 낱말도 겹쳐야 같은 단지가 된다.
+ */
+function partOf(a: string, b: string): boolean {
+  if (a.length >= b.length) return false;
+  if (a.length >= 3) return b.includes(a);
+  return a.length === 2 && b.length >= 4 && (b.startsWith(a) || b.endsWith(a));
+}
+
+/**
  * 두 제목이 같은 단지인지 점수. 단지 키가 같거나 서로 포함하면 높게,
- * 아니면 겹치는 낱말 길이 합(낱말끼리 포함도 인정. "루미노" ⊂ "루미노816")으로. 5 미만은 다른 단지.
+ * 아니면 겹치는 낱말 길이 합(낱말끼리 포함도 인정. "루미노" ⊂ "루미노816", "한강" ⊂ "천호한강")으로. 5 미만은 다른 단지.
  */
 export function sameComplexScore(a: string, b: string): number {
   const ka = complexKey(a), kb = complexKey(b);
@@ -75,7 +86,7 @@ export function sameComplexScore(a: string, b: string): number {
   const ta = nameTokens(a), tb = nameTokens(b);
   let score = 0;
   for (const x of ta) {
-    const hit = tb.filter(y => x === y || (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x))));
+    const hit = tb.filter(y => x === y || partOf(x, y) || partOf(y, x));
     if (hit.length) score += Math.max(...hit.map(y => Math.min(x.length, y.length)));
   }
   return score >= 5 ? score : 0;

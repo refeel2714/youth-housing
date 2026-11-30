@@ -94,6 +94,7 @@ pnpm --filter @yh/collector start         # DATABASE_URL 에 적재, sources.las
 ```sh
 pnpm --filter @yh/collector parse                    # 정리 안 된 미검수 공고(기본 30건)
 pnpm --filter @yh/collector parse -- --id <공고 uuid>  # 그 공고만 다시 정리
+pnpm --filter @yh/collector parse -- --title 천호한강     # 제목에 그 말이 든 미검수 공고만 다시 정리
 pnpm --filter @yh/collector parse -- --dry-run         # DB 에 쓰지 않고 결과만 출력(API 는 호출)
 ```
 
