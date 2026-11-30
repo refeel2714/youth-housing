@@ -73,6 +73,8 @@ export interface CalendarItem {
   status: NoticeStatus;
   urlOriginal: string;
   urlApply: string | null;
+  /** 이 공고의 단지(관심 단지 표시용) */
+  complexIds: string[];
 }
 export interface CalendarResponse { month: string; items: CalendarItem[] }
 
@@ -101,6 +103,8 @@ export interface NoticeSummary {
   sourceName: string;
   urlOriginal: string;
   urlApply: string | null;
+  /** 이 공고의 단지(관심 단지 표시용) */
+  complexIds: string[];
   applyStart: ScheduleView | null;
   applyEnd: ScheduleView | null;
 }

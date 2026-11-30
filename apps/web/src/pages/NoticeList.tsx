@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { NoticeVerdict } from '@yh/eligibility';
-import { DiagnoseButton, Empty, ErrorState, FilterBar, StatusBadge, TypeBadge, VerdictBadge } from '../components/ui';
+import { DiagnoseButton, Empty, ErrorState, FilterBar, StatusBadge, TypeBadge, VerdictBadge, WatchBadge } from '../components/ui';
 import { daysUntil, ddayLabel, todayKst } from '../lib/dates';
 import { useFilter } from '../lib/filter';
 import { fmtSchedule } from '../lib/format';
 import { hiddenByMine, useEligibility } from '../profile/useEligibility';
+import { useWatch, watchMarkOf } from '../watch/store';
 
 const TABS: { key: string; label: string; status: NoticeStatus[] }[] = [
   { key: 'active', label: '접수 중·예정', status: ['open', 'upcoming'] },
@@ -121,9 +122,11 @@ export function NoticeCard({ n, verdict }: { n: NoticeSummary; verdict?: NoticeV
   const today = todayKst();
   const target = n.status === 'open' ? n.applyEnd : n.status === 'upcoming' ? n.applyStart : null;
   const dday = target ? daysUntil(target.startDate, today) : null;
+  const mark = watchMarkOf(useWatch(), n);
   return (
-    <Link to={`/notices/${n.id}`} className="list-item">
+    <Link to={`/notices/${n.id}`} className={`list-item${mark ? ' watched' : ''}`}>
       <div className="row">
+        {mark && <WatchBadge mark={mark} />}
         {verdict && <VerdictBadge result={verdict} />}
         <StatusBadge status={n.status}>{dday !== null && dday >= 0 ? ` ${ddayLabel(dday)}` : ''}</StatusBadge>
         <TypeBadge type={n.housingType} />

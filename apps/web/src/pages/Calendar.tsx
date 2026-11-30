@@ -3,16 +3,25 @@ import type { CalendarItem, NoticeSummary } from '@yh/schema/constants';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import { DiagnoseButton, Empty, ErrorState, FilterBar, KindDot, KindLabel, Loading, SettingsLink, StatusBadge, VerdictBadge } from '../components/ui';
+import { DiagnoseButton, Empty, ErrorState, FilterBar, KindDot, KindLabel, Loading, SettingsLink, StatusBadge, VerdictBadge, WatchBadge } from '../components/ui';
 import { addMonths, eachDate, fmtDate, fmtMonth, isMonth, monthGrid, todayKst } from '../lib/dates';
 import { useFilter } from '../lib/filter';
 import { fmtSchedule } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { hiddenByMine, useEligibility, type Judged } from '../profile/useEligibility';
+import { hasWatchedHousing, useWatch, watchMarkOf, type WatchState } from '../watch/store';
 import { NoticeCard } from './NoticeList';
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 const MAX_DOTS = 3;
+
+/** 날짜 칸 음영 단계: 그날 걸린 공고 수. 범례(ShadeLegend)와 같이 고친다 */
+const SHADE_STEPS = [
+  { min: 1, label: '1~2건' },
+  { min: 3, label: '3~5건' },
+  { min: 6, label: '6건 이상' },
+] as const;
+const shadeOf = (count: number) => SHADE_STEPS.reduce((lv, s, i) => (count >= s.min ? i + 1 : lv), 0);
 
 export function Calendar() {
   const today = todayKst();
@@ -23,19 +32,23 @@ export function Calendar() {
   const el = useEligibility();
   const verdicts = el.status === 'ok' ? el.map : null;
   const mineOn = f.mine && el.status !== 'no-profile';
+  const watch = useWatch();
+  const watchOn = f.watchOnly;
+  const hidden = (n: { id: string; complexIds?: string[] }) =>
+    (mineOn && hiddenByMine(verdicts, n.id)) || (watchOn && !watchMarkOf(watch, n));
 
   // 날짜별 일정. 여러 날 일정(서류 제출 기간 등)은 걸친 날마다 넣는다
   const byDate = useMemo(() => {
     const m = new Map<string, CalendarItem[]>();
     for (const it of res.data?.items ?? []) {
-      if (mineOn && hiddenByMine(verdicts, it.noticeId)) continue;
+      if (hidden({ id: it.noticeId, complexIds: it.complexIds })) continue;
       for (const d of eachDate(it.startDate, it.endDate)) {
         if (!d.startsWith(month)) continue;
         m.set(d, [...(m.get(d) ?? []), it]);
       }
     }
     return m;
-  }, [res.data, month, mineOn, verdicts]);
+  }, [res.data, month, mineOn, verdicts, watchOn, watch]);
 
   // 날짜를 누르기 전에는 달력 아래에 '지금 기준' 공고 목록(접수 중 → 예정 → 지난 공고)을 보여 준다
   const selectedParam = params.get('date');
@@ -65,20 +78,32 @@ export function Calendar() {
           {!today.startsWith(month) && (
             <button type="button" className="today-btn" onClick={() => go({ month: today.slice(0, 7), date: null })}>오늘</button>
           )}
+          <button
+            type="button"
+            className="watch-toggle"
+            aria-pressed={watchOn}
+            title="관심 공고·관심 단지 공고만 보기"
+            onClick={() => f.setWatchOnly(!watchOn)}
+          >
+            {watchOn ? '★' : '☆'} 관심만
+          </button>
         </div>
         <div className="cal-grid" role="grid">
           {WEEK.map((w, i) => <div key={w} className={`cal-wd wd-${i}`} role="columnheader">{w}</div>)}
           {monthGrid(month).flat().map(({ date, inMonth }, i) => {
             const items = byDate.get(date) ?? [];
             const kinds = [...new Set(items.map(it => it.kind))];
+            const notices = new Set(items.map(it => it.noticeId)).size;
+            const shade = shadeOf(notices);
+            const watched = !watchOn && items.some(it => watchMarkOf(watch, { id: it.noticeId, complexIds: it.complexIds }));
             return (
               <button
                 key={date}
                 type="button"
                 role="gridcell"
-                className={`cal-cell wd-${i % 7}${inMonth ? '' : ' out'}${date === today ? ' today' : ''}`}
+                className={`cal-cell wd-${i % 7} shade-${shade}${inMonth ? '' : ' out'}${date === today ? ' today' : ''}${watched ? ' has-watch' : ''}`}
                 aria-selected={date === selected}
-                aria-label={`${fmtDate(date)} 일정 ${items.length}개`}
+                aria-label={`${fmtDate(date)} 공고 ${notices}건${watched ? ', 관심 주택 일정 있음' : ''}`}
                 disabled={!inMonth}
                 onClick={() => go({ date: date === selected ? null : date })}
               >
@@ -91,7 +116,7 @@ export function Calendar() {
             );
           })}
         </div>
-        <Legend />
+        <Legend watchOn={watchOn} />
       </section>
 
       {selected ? (
@@ -103,11 +128,11 @@ export function Calendar() {
           {res.status === 'loading' && <div className="state" aria-busy="true">불러오는 중…</div>}
           {res.status === 'error' && <ErrorState error={res.error} onRetry={res.reload} />}
           {res.status === 'ok' && (
-            <DayItems items={sortDay(byDate.get(selected) ?? [])} monthEmpty={byDate.size === 0} mine={mineOn} verdicts={verdicts} />
+            <DayItems items={sortDay(byDate.get(selected) ?? [])} monthEmpty={byDate.size === 0} mine={mineOn} watchOn={watchOn} watch={watch} verdicts={verdicts} />
           )}
         </section>
       ) : (
-        <Overview f={f} mine={mineOn} verdicts={verdicts} />
+        <Overview f={f} hidden={hidden} watchOn={watchOn} watch={watch} verdicts={verdicts} />
       )}
     </main>
   );
@@ -125,8 +150,9 @@ const CLOSED_SHOWN = 10;
  * 오늘 기준 공고 목록. 서버가 접수 중(마감 임박 순) → 예정(시작 빠른 순) → 마감(최근 순)으로 준다.
  * 진단했으면 같은 묶음 안에서 지원 가능한 공고를 먼저 둔다. 지난 공고는 접어서 맨 아래에.
  */
-function Overview({ f, mine, verdicts }: {
-  f: ReturnType<typeof useFilter>; mine: boolean; verdicts: Map<string, Judged> | null;
+function Overview({ f, hidden, watchOn, watch, verdicts }: {
+  f: ReturnType<typeof useFilter>; hidden: (n: NoticeSummary) => boolean; watchOn: boolean; watch: WatchState;
+  verdicts: Map<string, Judged> | null;
 }) {
   const res = useAsync(s => api.notices({ ...f.filter, status: [], limit: 50 }, s), [f.key]);
   const verdictOf = (n: NoticeSummary) => verdicts?.get(n.id)?.judgement.result;
@@ -136,7 +162,8 @@ function Overview({ f, mine, verdicts }: {
 
   if (res.status === 'loading') return <Loading />;
   if (res.status === 'error') return <ErrorState error={res.error} onRetry={res.reload} />;
-  const items = mine ? res.data.items.filter(n => !hiddenByMine(verdicts, n.id)) : res.data.items;
+  if (watchOn && !hasWatchedHousing(watch)) return <NoWatch />;
+  const items = res.data.items.filter(n => !hidden(n));
   const open = byVerdict(items.filter(n => n.status === 'open'));
   const upcoming = byVerdict(items.filter(n => n.status === 'upcoming'));
   const past = items.filter(n => n.status === 'closed' || n.status === 'cancelled').slice(0, CLOSED_SHOWN);
@@ -148,7 +175,7 @@ function Overview({ f, mine, verdicts }: {
     <div className="cal-overview">
       <section className="result-section">
         <h2>지금 접수할 수 있어요 {open.length}</h2>
-        {open.length ? list(open) : <Empty>지금 접수 중인 공고가 없어요.</Empty>}
+        {open.length ? list(open) : <Empty>지금 접수 중인 {watchOn ? '관심 ' : ''}공고가 없어요.</Empty>}
       </section>
       {upcoming.length > 0 && (
         <section className="result-section">
@@ -169,17 +196,22 @@ function Overview({ f, mine, verdicts }: {
   );
 }
 
-function DayItems({ items, monthEmpty, mine, verdicts }: {
-  items: CalendarItem[]; monthEmpty: boolean; mine: boolean; verdicts: Map<string, Judged> | null;
+function DayItems({ items, monthEmpty, mine, watchOn, watch, verdicts }: {
+  items: CalendarItem[]; monthEmpty: boolean; mine: boolean; watchOn: boolean; watch: WatchState;
+  verdicts: Map<string, Judged> | null;
 }) {
-  if (monthEmpty) return <Empty>이 달에는 {mine ? '내 조건으로 지원할 수 있는' : '조건에 맞는'} 일정이 없어요.</Empty>;
+  if (watchOn && !hasWatchedHousing(watch)) return <NoWatch />;
+  if (monthEmpty) return <Empty>이 달에는 {watchOn ? '관심 주택' : mine ? '내 조건으로 지원할 수 있는' : '조건에 맞는'} 일정이 없어요.</Empty>;
   if (items.length === 0) return <Empty>이 날은 일정이 없어요. 점이 있는 날을 눌러 보세요.</Empty>;
   return (
     <ul className="list">
-      {items.map(it => (
+      {items.map(it => {
+        const mark = watchMarkOf(watch, { id: it.noticeId, complexIds: it.complexIds });
+        return (
         <li key={it.scheduleId}>
-          <Link to={`/notices/${it.noticeId}`} className="list-item">
+          <Link to={`/notices/${it.noticeId}`} className={`list-item${mark ? ' watched' : ''}`}>
             <div className="row">
+              {mark && <WatchBadge mark={mark} />}
               <KindLabel kind={it.kind} seq={it.seq} />
               <span className="when">{fmtSchedule(it)}</span>
             </div>
@@ -191,16 +223,42 @@ function DayItems({ items, monthEmpty, mine, verdicts }: {
             </div>
           </Link>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }
 
-function Legend() {
+function NoWatch() {
+  return (
+    <Empty>
+      아직 담은 관심 주택이 없어요.<br />
+      공고 화면의 ☆ 관심 공고, 단지 화면의 ☆ 관심 단지로 담으면 여기에 모여요.
+    </Empty>
+  );
+}
+
+function Legend({ watchOn }: { watchOn: boolean }) {
   const kinds = ['apply_start', 'apply_end', 'doc_submit', 'winner', 'contract', 'announce'] as const;
   return (
-    <ul className="legend" aria-label="범례">
-      {kinds.map(k => <li key={k}><KindLabel kind={k} /></li>)}
-    </ul>
+    <div className="cal-legend">
+      <div className="shade-legend" aria-label="칸 색 설명">
+        <span className="legend-title">칸 색</span>
+        <span>그날 일정이 있는 공고 수</span>
+        <ul>
+          {SHADE_STEPS.map((s, i) => (
+            <li key={s.min}><span className={`swatch shade-${i + 1}`} aria-hidden />{s.label}</li>
+          ))}
+        </ul>
+      </div>
+      <div className="dot-legend" aria-label="점 색 설명">
+        <span className="legend-title">점 색</span>
+        <ul className="legend">
+          {kinds.map(k => <li key={k}><KindLabel kind={k} /></li>)}
+          <li className="legend-today">오늘</li>
+          {!watchOn && <li className="legend-watch">관심 주택 일정</li>}
+        </ul>
+      </div>
+    </div>
   );
 }
