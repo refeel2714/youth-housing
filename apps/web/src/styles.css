@@ -27,6 +27,7 @@
   --k-move_in: #0ea5b7;
   --warn: #c27803;
   --watch: #f59f00;     /* 관심 주택 표시(별) */
+  --near: #7048e8;      /* 자주 가는 곳에서 가까운 주택(추천) */
 
   color-scheme: light;
   font-family: Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
@@ -52,6 +53,7 @@
     --on-ink: #101113;
     --warn: #f0b54a;
     --watch: #ffc233;
+    --near: #9775fa;
     color-scheme: dark;
   }
 }
@@ -118,6 +120,7 @@ a { color: inherit; text-decoration: none; }
 .cal-legend .cal-tag { font-size: 11px; min-width: 38px; text-align: center; }
 .legend-star { color: var(--watch); font-size: 14px; min-width: 38px; text-align: center; }
 .badge.watch { color: var(--watch); }
+.badge.near { color: var(--near); }
 
 /* 일정 종류·상태·판정은 바탕 없이 색 글자로만 */
 .kind-label { font-size: 13px; font-weight: 600; color: var(--kc); white-space: nowrap; }
@@ -224,6 +227,7 @@ tr:last-child td { border-bottom: 0; }
 .field:first-child { border-top: 0; }
 .field legend { float: left; width: 100%; font-size: 17px; font-weight: 700; padding: 0; margin-bottom: 2px; }
 .field .hint { margin: 0; line-height: 1.45; }
+.field input[type="search"] { width: 100%; border: 0; background: var(--fill); color: var(--text); border-radius: 12px; padding: 12px; font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
 .field select { width: 100%; border: 0; background: var(--fill); color: var(--text); border-radius: 12px; padding: 12px; font: inherit; font-size: 15px; }
 .inline { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
 .options { display: grid; gap: 0; }
@@ -319,3 +323,19 @@ tr:last-child td { border-bottom: 0; }
 .cal-overview .result-section.past h2 { color: var(--sub); }
 .complex-links { list-style: none; margin: 0; padding: 0; }
 .complex-links > li:last-child .list-item { border-bottom: 0; }
+
+/* 자주 가는 곳(지하철역) */
+.station-picker { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.station-picker > label { font-size: 14px; font-weight: 600; color: var(--sub); }
+.station-picker input { width: 100%; }
+.station-picked { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--fill); }
+.station-picked .lines { color: var(--muted); font-size: 13px; }
+.station-picked .text-btn { white-space: nowrap; flex: none; }
+.station-suggest { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.station-suggest button { display: flex; width: 100%; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--hair); background: var(--surface); color: var(--text); font: inherit; text-align: left; }
+.station-suggest li:last-child button { border-bottom: 0; }
+.station-suggest .lines { color: var(--muted); font-size: 13px; }
+.commute { list-style: none; margin: 0; padding: 0; }
+.commute li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--hair); }
+.commute li:last-child { border-bottom: 0; }
+.commute .near { color: var(--near); font-weight: 600; }

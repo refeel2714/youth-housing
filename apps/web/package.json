@@ -13,6 +13,7 @@
   "dependencies": {
     "@yh/eligibility": "workspace:*",
     "@yh/schema": "workspace:*",
+    "@yh/subway": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0"

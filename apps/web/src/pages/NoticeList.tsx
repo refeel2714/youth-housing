@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { NoticeVerdict } from '@yh/eligibility';
-import { DiagnoseButton, Empty, ErrorState, FilterBar, StatusBadge, TypeBadge, VerdictBadge, WatchBadge } from '../components/ui';
+import { DiagnoseButton, Empty, ErrorState, FilterBar, NearBadge, StatusBadge, TypeBadge, VerdictBadge, WatchBadge } from '../components/ui';
 import { daysUntil, ddayLabel, todayKst } from '../lib/dates';
 import { useFilter } from '../lib/filter';
 import { fmtSchedule } from '../lib/format';
+import type { Near } from '../profile/near';
 import { hiddenByMine, useEligibility } from '../profile/useEligibility';
 import { useWatch, watchMarkOf } from '../watch/store';
 
@@ -97,7 +98,7 @@ export function NoticeList() {
       ) : (
         <>
           <ul className="list">
-            {shown.map(n => <li key={n.id}><NoticeCard n={n} verdict={verdicts?.get(n.id)?.judgement.result} /></li>)}
+            {shown.map(n => <li key={n.id}><NoticeCard n={n} verdict={verdicts?.get(n.id)?.judgement.result} near={verdicts?.get(n.id)?.near} /></li>)}
           </ul>
           {!state.loading && shown.length === 0 && (
             <Empty>{q ? `'${q}'에 맞는 공고가 없어요.` : mineOn ? '내 조건으로 지원할 수 있는 공고가 없어요.' : '조건에 맞는 공고가 없어요.'}</Empty>
@@ -118,7 +119,7 @@ export function NoticeList() {
   );
 }
 
-export function NoticeCard({ n, verdict }: { n: NoticeSummary; verdict?: NoticeVerdict }) {
+export function NoticeCard({ n, verdict, near }: { n: NoticeSummary; verdict?: NoticeVerdict; near?: Near | null }) {
   const today = todayKst();
   const target = n.status === 'open' ? n.applyEnd : n.status === 'upcoming' ? n.applyStart : null;
   const dday = target ? daysUntil(target.startDate, today) : null;
@@ -128,6 +129,7 @@ export function NoticeCard({ n, verdict }: { n: NoticeSummary; verdict?: NoticeV
       <div className="row">
         {mark && <WatchBadge mark={mark} />}
         {verdict && <VerdictBadge result={verdict} />}
+        {near && <NearBadge near={near} />}
         <StatusBadge status={n.status}>{dday !== null && dday >= 0 ? ` ${ddayLabel(dday)}` : ''}</StatusBadge>
         <TypeBadge type={n.housingType} />
       </div>

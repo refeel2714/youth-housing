@@ -3,7 +3,7 @@ import type { CalendarItem, NoticeSummary } from '@yh/schema/constants';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import { DiagnoseButton, Empty, ErrorState, FilterBar, KindLabel, Loading, SettingsLink, StatusBadge, VerdictBadge, WatchBadge } from '../components/ui';
+import { DiagnoseButton, Empty, ErrorState, FilterBar, KindLabel, Loading, NearBadge, SettingsLink, StatusBadge, VerdictBadge, WatchBadge } from '../components/ui';
 import { addMonths, eachDate, fmtDate, fmtMonth, isMonth, monthGrid, todayKst } from '../lib/dates';
 import { sortDay } from '../lib/dayOrder';
 import { useFilter } from '../lib/filter';
@@ -159,7 +159,7 @@ function Overview({ f, hidden, watchOn, watch, verdicts }: {
   const upcoming = byVerdict(items.filter(n => n.status === 'upcoming'));
   const past = items.filter(n => n.status === 'closed' || n.status === 'cancelled').slice(0, CLOSED_SHOWN);
   const list = (xs: NoticeSummary[]) => (
-    <ul className="list">{xs.map(n => <li key={n.id}><NoticeCard n={n} verdict={verdictOf(n)} /></li>)}</ul>
+    <ul className="list">{xs.map(n => <li key={n.id}><NoticeCard n={n} verdict={verdictOf(n)} near={verdicts?.get(n.id)?.near} /></li>)}</ul>
   );
 
   return (
@@ -209,6 +209,7 @@ function DayItems({ items, monthEmpty, mine, watchOn, watch, verdicts }: {
             <p className="title">{it.title}</p>
             <div className="row">
               {verdicts?.get(it.noticeId) && <VerdictBadge result={verdicts.get(it.noticeId)!.judgement.result} />}
+              {verdicts?.get(it.noticeId)?.near && <NearBadge near={verdicts.get(it.noticeId)!.near!} />}
               <StatusBadge status={it.status} />
               {it.note && <span className="muted small">{it.note}</span>}
             </div>

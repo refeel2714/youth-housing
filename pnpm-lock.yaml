@@ -26,6 +26,9 @@ importers:
       '@yh/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      '@yh/subway':
+        specifier: workspace:*
+        version: link:../../packages/subway
       hono:
         specifier: ^4.6.14
         version: 4.13.22
@@ -79,6 +82,9 @@ importers:
       '@yh/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      '@yh/subway':
+        specifier: workspace:*
+        version: link:../../packages/subway
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -129,6 +135,18 @@ importers:
       zod:
         specifier: ^3.23.8
         version: 3.25.76
+
+  packages/subway:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)
 
 packages:
 

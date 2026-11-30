@@ -6,7 +6,9 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useFilter } from '../lib/filter';
 import { useAsync } from '../lib/useAsync';
-import { getProfile, OUTSIDE_METRO, saveProfile } from '../profile/store';
+import { NEAR_MINUTES } from '@yh/subway';
+import { subway } from '@yh/subway/data';
+import { getPlaces, OUTSIDE_METRO, PLACE_KINDS, PLACE_LABELS, saveProfile, getProfile, type PlaceKind, type Places } from '../profile/store';
 
 const THIS_YEAR = Number(new Date().toISOString().slice(0, 4));
 /** 만 16~50세 정도. 청년 주택은 대부분 만 19~39세 */
@@ -29,6 +31,9 @@ export function Diagnose() {
   const nav = useNavigate();
   const f = useFilter();
   const [p, setP] = useState<Profile>(() => getProfile() ?? {});
+  const [places, setPlaces] = useState<Places>(() => getPlaces());
+  const setPlace = (k: PlaceKind, v: string | undefined) =>
+    setPlaces(prev => { const next = { ...prev }; if (v) next[k] = v; else delete next[k]; return next; });
   const set = <K extends keyof Profile>(k: K, v: Profile[K] | undefined) =>
     setP(prev => {
       const next = { ...prev };
@@ -38,7 +43,7 @@ export function Diagnose() {
   const sido = p.regionCode ? (SIDOS.find(s => s.code.slice(0, 2) === p.regionCode!.slice(0, 2))?.code ?? '') : '';
 
   const submit = () => {
-    saveProfile(p);
+    saveProfile(p, places);
     f.setMine(true);
     nav('/diagnose/result');
   };
@@ -174,8 +179,15 @@ export function Diagnose() {
             value={p.isStudent} onChange={v => set('isStudent', v)} />
         </Field>
 
+        <Field label="자주 가는 곳 (선택)">
+          <Hint>가까운 지하철역을 넣으면, 지하철로 {NEAR_MINUTES}분 안에 닿는 주택 공고에 ‘추천’을 붙여 드려요.</Hint>
+          {PLACE_KINDS.map(k => (
+            <StationPicker key={k} label={PLACE_LABELS[k]} value={places[k]} onChange={v => setPlace(k, v)} />
+          ))}
+        </Field>
+
         <div className="sticky-cta">
-          <button type="submit" className="btn btn-primary btn-block" disabled={Object.keys(p).length === 0}>
+          <button type="submit" className="btn btn-primary btn-block" disabled={Object.keys(p).length === 0 && Object.keys(places).length === 0}>
             지원 가능한 공고 보기
           </button>
         </div>
@@ -209,6 +221,44 @@ function Chips<T extends string | boolean>({ label, options, value, onChange }: 
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** 지하철역 고르기: 이름을 치면 아래에 역이 뜨고, 누르면 고른다 */
+function StationPicker({ label, value, onChange }: { label: string; value: string | undefined; onChange: (key: string | undefined) => void }) {
+  const [q, setQ] = useState('');
+  const net = subway();
+  const picked = value ? net.station(value) : undefined;
+  const id = `station-${label}`;
+  if (picked) {
+    return (
+      <div className="station-picker">
+        <label htmlFor={id}>{label}</label>
+        <div className="station-picked">
+          <span>{picked.name}역 <span className="lines">{picked.lines.join('·')}</span></span>
+          <button id={id} type="button" className="text-btn" onClick={() => { onChange(undefined); setQ(''); }}>바꾸기</button>
+        </div>
+      </div>
+    );
+  }
+  const hits = net.search(q, 6);
+  return (
+    <div className="station-picker">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type="search" placeholder="역 이름 (예: 강남)" value={q} autoComplete="off"
+        onChange={e => setQ(e.target.value)} />
+      {q.trim() && (hits.length ? (
+        <ul className="station-suggest">
+          {hits.map(s => (
+            <li key={s.key}>
+              <button type="button" onClick={() => { onChange(s.key); setQ(''); }}>
+                <span>{s.name}역</span><span className="lines">{s.lines.join('·')}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="muted small">찾는 역이 없어요. 수도권 전철역만 고를 수 있어요.</p>)}
     </div>
   );
 }

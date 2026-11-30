@@ -3,6 +3,7 @@
 import { platform } from '@platform';
 import { ASSET_BANDS, BAND_VERSION, CAR_BANDS, INCOME_BANDS, type Profile } from '@yh/eligibility';
 import { HOMELESS_SCOPES } from '@yh/schema/constants';
+import { subway } from '@yh/subway/data';
 import { useSyncExternalStore } from 'react';
 
 const KEY = 'yh.profile.v1';
@@ -10,7 +11,24 @@ const KEY = 'yh.profile.v1';
 /** 수도권(서울·경기·인천) 밖에 산다는 표시. 실제 시도 코드와 겹치지 않아 거주 요건은 모두 '아님'이 된다 */
 export const OUTSIDE_METRO = '99000';
 
-interface Stored { bandVersion: number; savedAt: string; profile: Profile }
+/** 자주 가는 곳(선택). 지하철역 키(@yh/subway)로 둔다. 판정에는 안 쓰고 '가까운 주택' 추천에만 쓴다 */
+export const PLACE_KINDS = ['home', 'work', 'prefer'] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+export type Places = Partial<Record<PlaceKind, string>>;
+export const PLACE_LABELS: Record<PlaceKind, string> = { home: '집', work: '직장', prefer: '선호 위치' };
+
+interface Stored { bandVersion: number; savedAt: string; profile: Profile; places?: Places }
+
+/** 지금 데이터에 없는 역(이름이 바뀐 역 등)은 버린다 */
+export function sanitizePlaces(raw: unknown): Places {
+  const v = (raw ?? {}) as Record<string, unknown>;
+  const out: Places = {};
+  for (const k of PLACE_KINDS) {
+    const key = v[k];
+    if (typeof key === 'string' && key.length <= 40 && subway().station(key)) out[k] = key;
+  }
+  return out;
+}
 
 const int = (v: unknown, lo: number, hi: number) =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined;
@@ -40,30 +58,38 @@ export function sanitize(raw: unknown): Profile {
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as Profile;
 }
 
-function read(): Profile | null {
+const NO_PLACES: Places = Object.freeze({});
+
+function read(): { profile: Profile; places: Places } | null {
   try {
     const v = JSON.parse(platform.storage.get(KEY) ?? 'null') as Stored | null;
     // 구간 정의가 바뀌었으면 금액 구간만 버리고 나머지는 살린다
     if (!v || typeof v !== 'object') return null;
     const p = sanitize(v.profile);
     if (v.bandVersion !== BAND_VERSION) { delete p.incomeBand; delete p.assetBand; delete p.carBand; }
-    return p;
+    const places = sanitizePlaces(v.places);
+    return { profile: p, places: Object.keys(places).length ? places : NO_PLACES };
   } catch {
     return null;
   }
 }
 
-let current: Profile | null | undefined;
+let current: { profile: Profile; places: Places } | null | undefined;
 const listeners = new Set<() => void>();
+const load = () => (current === undefined ? (current = read()) : current);
 
 export function getProfile(): Profile | null {
-  if (current === undefined) current = read();
-  return current;
+  return load()?.profile ?? null;
 }
 
-export function saveProfile(p: Profile) {
-  current = sanitize(p);
-  const stored: Stored = { bandVersion: BAND_VERSION, savedAt: new Date().toISOString(), profile: current };
+export function getPlaces(): Places {
+  return load()?.places ?? NO_PLACES;
+}
+
+export function saveProfile(p: Profile, places: Places = getPlaces()) {
+  const clean = sanitizePlaces(places);
+  current = { profile: sanitize(p), places: Object.keys(clean).length ? clean : NO_PLACES };
+  const stored: Stored = { bandVersion: BAND_VERSION, savedAt: new Date().toISOString(), ...current };
   platform.storage.set(KEY, JSON.stringify(stored));
   listeners.forEach(l => l());
 }
@@ -74,11 +100,14 @@ export function clearProfile() {
   listeners.forEach(l => l());
 }
 
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
 export function useProfile(): Profile | null {
-  return useSyncExternalStore(
-    l => { listeners.add(l); return () => listeners.delete(l); },
-    getProfile,
-  );
+  return useSyncExternalStore(subscribe, getProfile);
+}
+
+export function usePlaces(): Places {
+  return useSyncExternalStore(subscribe, getPlaces);
 }
 
 /** 판정에 영향이 큰 항목 중 비어 있는 것(결과 화면 안내용) */
