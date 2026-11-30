@@ -104,6 +104,16 @@ select n.id, 'youth', 19, 39, n.published_at, 'household', 'median', 2026,
        '(예시) 만 19~39세 무주택 미혼 청년, 소득 기준중위소득 150% 이하', true
 from notices n where n.external_id = 'DEV-001';
 
+-- 신혼부부: 혼인 7년 이내 + 예비신혼부부 허용
+insert into eligibility_rules (notice_id, target_group, age_min, age_max, age_ref_date, homeless_scope,
+                               income_basis, income_year, income_pct_by_household, asset_max, car_value_max,
+                               extra, source_clause, verified)
+select n.id, 'newlywed', 19, 39, n.published_at, 'household', 'median', 2026,
+       '{"2":150,"3":150,"4":150}'::jsonb, 337000000, 38030000,
+       '{"marriedOnly":true,"allowEngaged":true,"marriedWithinYears":7}'::jsonb,
+       '(예시) 혼인 7년 이내 신혼부부·예비신혼부부, 기준중위소득 150% 이하', true
+from notices n where n.external_id = 'DEV-001';
+
 insert into eligibility_rules (notice_id, target_group, variant, age_min, age_max, age_ref_date, residence_codes,
                                homeless_scope, income_basis, income_year, income_pct_by_household, asset_max,
                                car_value_max, extra, source_clause, verified)

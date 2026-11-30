@@ -192,7 +192,7 @@ ${lbl('incomeYear', '기준 연도', text('incomeYear', '2026', 'number'))}
 ${lbl('incomePct', '비율(%) — 전체 또는 가구원별', text('incomePct', '100 또는 1:120, 2:110, 3-8:100'), 'wide')}
 ${lbl('assetMaxMan', '총자산 상한(만원)', text('assetMaxMan', '33700'))}
 ${lbl('carMaxMan', '자동차 상한(만원)', text('carMaxMan', '3708'))}
-${lbl('marriedYears', '혼인 기간 이내(년, 기혼만일 때)', text('marriedYears', '7', 'number'))}
+${lbl('marriedYears', '혼인 기간 이내(년, 기혼만일 때)', text('marriedYears', '예: 7', 'number'))}
 <div class="full checks">${Object.entries(EXTRA_LABELS).map(([k, label]) =>
     html`<label><input type="checkbox" name="${p}${k}" value="1" ${checked(r.extra[k as keyof RuleForm['extra']])}> ${label}</label>`)}
 ${err(e, p + 'extra')}
