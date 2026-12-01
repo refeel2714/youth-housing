@@ -7,7 +7,7 @@ import { RegionResolver } from '../src/lib/regions.js';
 import { ParseError, type Extractor, type ParseInput } from '../src/parse/claude.js';
 import type { Extraction } from '../src/parse/extraction.js';
 import Anthropic from '@anthropic-ai/sdk';
-import { PROMPT_VERSION } from '../src/parse/extraction.js';
+import { REPARSE_VERSION } from '../src/parse/extraction.js';
 import { parsedMark, parsePending, type RelatedDocs } from '../src/parse/run.js';
 import { toNotice, type SeoulListResponse } from '../src/sources/seoul-housing.js';
 import { getSource, loadRegions, saveNotice } from '../src/store.js';
@@ -79,7 +79,7 @@ describe.skipIf(!url)('parsePending (DB)', () => {
     expect(await run()).toMatchObject({ parsed: 1, failed: 0 });
     const n = await row();
     expect(n.parse_status).toBe('llm_parsed');
-    expect(n.parsed_hash).toBe(`${n.content_hash}@${PROMPT_VERSION}`);
+    expect(n.parsed_hash).toBe(`${n.content_hash}@${REPARSE_VERSION}`);
     const rules = await sql`select target_group, age_max, income_pct_by_household, extra, verified from eligibility_rules where notice_id = ${n.id}`;
     expect(rules).toEqual([{ target_group: 'youth', age_max: 39, income_pct_by_household: expect.objectContaining({ 1: 100 }), extra: { unmarriedOnly: true }, verified: false }]);
     // 수집기가 이미 뽑은 apply_start 는 그대로, contract 만 추가

@@ -7,7 +7,7 @@
 //       pnpm --filter @yh/collector parse -- --find-origin 연신내  (서울주거포털 목록에서 제목 검색. 최초 공고 찾기 점검용, API·DB 안 씀)
 import { closeDb, db } from '@yh/db';
 import { RegionResolver } from './lib/regions.js';
-import { claudeExtractor, DEFAULT_MODEL } from './parse/claude.js';
+import { claudeExtractor, DEFAULT_MODEL, parseEffort } from './parse/claude.js';
 import { parsePending } from './parse/run.js';
 import { buildOriginIndex, nameTokens, seoulOriginResolver } from './sources/seoul-origin.js';
 import { loadRegions } from './store.js';
@@ -52,7 +52,7 @@ try {
   }
   const model = process.env.PARSE_MODEL || DEFAULT_MODEL;
   const counts = await parsePending(sql, {
-    extractor: claudeExtractor({ model }),
+    extractor: claudeExtractor({ model, effort: parseEffort(), trim: process.env.PARSE_TRIM !== '0' }),
     model,
     attachments: process.env.PARSE_ATTACHMENTS !== '0',
     relatedDocs: process.env.PARSE_ORIGIN !== '0' ? seoulOriginResolver() : undefined,

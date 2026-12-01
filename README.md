@@ -110,9 +110,10 @@ pnpm --filter @yh/collector parse -- --title 천호한강     # 제목에 그 �
 pnpm --filter @yh/collector parse -- --dry-run         # DB 에 쓰지 않고 결과만 출력(API 는 호출)
 ```
 
-- `ANTHROPIC_API_KEY`가 있으면 수집(`start`)이 끝난 뒤 자동으로 돈다(`PARSE_AFTER_COLLECT=0`이면 안 돎). 모델은 `PARSE_MODEL`(기본 `claude-opus-5-5`), 한 번에 `PARSE_MAX_PER_RUN`건.
-- 대상: 미검수(`pending`·`llm_parsed`) 공고 중 지금 본문·지금 프롬프트로 정리되지 않은 것. 파서는 `parsed_hash`에 `<content_hash>@<PROMPT_VERSION>`을, 관리자 저장은 `<content_hash>`를 남긴다. 프롬프트 판(`PROMPT_VERSION`)을 올리면 파서가 정리한 공고만 다시 정리된다. 같은 입력(본문·첨부·프롬프트·모델)의 이전 결과(`notice_parses.input_hash`)가 있으면 재사용한다.
-- 첨부: 본문 끝 "첨부파일:" 목록에서 모집공고문 PDF를 최대 2개(각 12MB 이하, 서식·신청서·HWP 제외) 내려받아 Claude에 문서로 같이 보낸다(`parse/attachments.ts`). 자격·소득·자산 표가 첨부에만 있는 서울 공고용. 내려받기 실패나 API가 PDF를 못 읽으면 본문만으로 정리하고 경고를 남긴다. 끄려면 `PARSE_ATTACHMENTS=0`. PDF는 쪽수만큼 입력 토큰이 늘어 한 건에 수십 원~수백 원 든다.
+- `ANTHROPIC_API_KEY`가 있으면 수집(`start`)이 끝난 뒤 자동으로 돈다(`PARSE_AFTER_COLLECT=0`이면 안 돎). 모델은 `PARSE_MODEL`(기본 `claude-sonnet-5-5`), 생각 깊이는 `PARSE_EFFORT`(`low`·`medium`·`high`, 기본 `medium`), 한 번에 `PARSE_MAX_PER_RUN`건. 고정 시스템 프롬프트는 프롬프트 캐시로 재사용한다(5분 안에 이어지는 공고는 그 부분을 10% 값에 읽음).
+- 대상: 미검수(`pending`·`llm_parsed`) 공고 중 지금 본문으로 정리되지 않은 것. 파서는 `parsed_hash`에 `<content_hash>@<REPARSE_VERSION>`을, 관리자 저장은 `<content_hash>`를 남긴다. 프롬프트를 고칠 때 올리는 `PROMPT_VERSION`은 기록용이라 이것만 올려서는 다시 정리하지 않는다(새로 들어오거나 바뀐 공고부터 새 프롬프트로). 이미 정리한 공고를 전부 다시 정리해야 할 때만 `REPARSE_VERSION`을 올린다(미검수 공고 전체가 다시 API 를 타므로 비용이 크다). 몇 건만이면 `--id`·`--title`. 같은 입력(본문·첨부·프롬프트·모델)의 이전 결과(`notice_parses.input_hash`)가 있으면 재사용한다.
+- 첨부: 본문 끝 "첨부파일:" 목록에서 모집공고문 PDF를 최대 2개(각 12MB 이하, 서식·신청서·HWP 제외) 내려받아 Claude에 문서로 같이 보낸다(`parse/attachments.ts`). 자격·소득·자산 표가 첨부에만 있는 서울 공고용. 내려받기 실패나 API가 PDF를 못 읽으면 본문만으로 정리하고 경고를 남긴다. 끄려면 `PARSE_ATTACHMENTS=0`.
+- 첨부 줄여 보내기(`parse/trim.ts`): PDF를 그대로 보내면 쪽마다 글자와 쪽 이미지가 같이 들어가 30쪽 공고문 하나가 약 10만 토큰이다. 그래서 쪽마다 글자를 뽑아 자격·소득·자산·일정 낱말 점수가 넘는 쪽(과 첫 쪽)의 글자만 텍스트 문서로 보낸다(보통 절반 정도 쪽, 토큰은 약 3분의 1). 글자를 못 뽑는 스캔본은 원본 PDF를 보낸다. 몇 쪽을 보냈는지는 `notice_parses.output.trimmed`에 남는다. 원본 PDF로 보내려면 `PARSE_TRIM=0`.
 - 서울 추가모집: 추가모집 공고문은 자격을 "최초 모집공고와 같음"으로 생략하는 일이 많아, 서울주거포털 목록을 한 번 훑어(실행당 한 번, `SEOUL_ORIGIN_MAX_PAGES` 쪽까지, 기본 80) 같은 단지의 최초 모집공고를 찾고 그 모집공고문 PDF를 "최초 모집공고: " 이름으로 함께 보낸다(`sources/seoul-origin.ts`). 일정은 최초 공고에서 가져오지 않는다. 찾은 공고는 검수 화면 경고 목록에 적힌다. 합계 20MB를 넘는 PDF는 뺀다. 끄려면 `PARSE_ORIGIN=0`.
 - 결과: 자격 규칙을 통째로 바꾸고 `verified=false`로 둔다. 일정은 수집기가 뽑은 것을 믿고 그 공고에 없는 종류만 더한다(서울 공고처럼 일정이 본문에만 있으면 이걸로 자동 공개 조건이 채워진다). 공고는 `llm_parsed`가 된다.
 - 판정: 자동 정리 규칙도 검수 규칙과 같은 기준으로 지원 가능/어려움을 낸다. 앱은 "공고 본문에서 자동 정리한 조건"이라고 같이 보여 준다.
