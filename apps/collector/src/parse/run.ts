@@ -1,7 +1,8 @@
 // 미검수 공고 본문을 Claude 로 정리해 일정·자격 규칙을 채운다.
 // - 대상: parse_status 가 pending·llm_parsed 이고 아직 지금 본문·지금 프롬프트로 정리되지 않은 공고.
-//   parsed_hash 는 파서가 "<content_hash>@<PROMPT_VERSION>", 관리자 저장이 "<content_hash>" 로 남긴다.
-//   그래서 프롬프트를 바꾸면(PROMPT_VERSION) 파서가 정리한 공고는 다시 정리되고, 관리자가 고친 공고는 본문이 바뀌기 전까지 그대로다.
+//   parsed_hash 는 파서가 "<content_hash>@<REPARSE_VERSION>", 관리자 저장이 "<content_hash>" 로 남긴다.
+//   그래서 REPARSE_VERSION 을 올리면 파서가 정리한 공고는 다시 정리되고, 관리자가 고친 공고는 본문이 바뀌기 전까지 그대로다.
+//   프롬프트만 고친 것(PROMPT_VERSION)으로는 다시 정리하지 않는다(비용. extraction.ts 설명).
 //   검수 완료·내린 공고는 건드리지 않는다.
 // - 본문 끝 "첨부파일:" 목록의 모집공고문 PDF 를 내려받아 함께 보낸다(attachments.ts). 내려받기 실패는 본문만으로 정리하고 경고를 남긴다.
 // - 서울 추가모집 공고는 같은 단지 최초 모집공고문 PDF 도 함께 보낸다(relatedDocs, sources/seoul-origin.ts).
@@ -18,7 +19,7 @@ import type { CollectedSchedule, NoticeStatus } from '../sources/types.js';
 import { MAX_PDF_BYTES, pickNoticePdfs } from './attachments.js';
 import { ParseError, type Extractor, type ParseDocument, type ParseOutput } from './claude.js';
 import { convertExtraction, type Converted } from './convert.js';
-import { extraction as extractionSchema, PROMPT_VERSION } from './extraction.js';
+import { extraction as extractionSchema, PROMPT_VERSION, REPARSE_VERSION } from './extraction.js';
 
 export interface ParseOptions {
   extractor: Extractor;
@@ -58,7 +59,7 @@ interface QueueRow {
 }
 
 /** 파서가 정리를 마친 표시(관리자 저장은 content_hash 만 남긴다) */
-export const parsedMark = (contentHash: string | null) => (contentHash === null ? null : `${contentHash}@${PROMPT_VERSION}`);
+export const parsedMark = (contentHash: string | null) => (contentHash === null ? null : `${contentHash}@${REPARSE_VERSION}`);
 
 export function inputHash(model: string, n: { title: string; raw_text: string }, docs: ParseDocument[] = []): string {
   const h = createHash('sha256').update(PROMPT_VERSION).update('\n').update(model).update('\n')
@@ -114,7 +115,7 @@ async function queue(sql: Sql, o: ParseOptions): Promise<QueueRow[]> {
       and n.raw_text is not null and length(btrim(n.raw_text)) > 0
       and ${ids ? sql`n.id = any(${ids}::uuid[])` : sql`
         n.parsed_hash is distinct from n.content_hash
-        and n.parsed_hash is distinct from n.content_hash || '@' || ${PROMPT_VERSION}::text`}
+        and n.parsed_hash is distinct from n.content_hash || '@' || ${REPARSE_VERSION}::text`}
       ${o.scope ? sql`and n.id = any(${o.scope}::uuid[])` : sql``}
     order by case when n.status in ('open', 'upcoming') then 0 else 1 end, n.created_at desc
     limit ${o.limit}`;
@@ -154,7 +155,7 @@ async function save(
     await tx`
       insert into notice_parses (notice_id, model, prompt_version, input_hash, output)
       values (${n.id}, ${out.model}, ${PROMPT_VERSION}, ${hash},
-              ${tx.json({ extraction: out.extraction, warnings: conv.warnings, documents: docNames, ...(origin ? { origin } : {}), usage: out.usage } as never)})`;
+              ${tx.json({ extraction: out.extraction, warnings: conv.warnings, documents: docNames, ...(out.documents ? { trimmed: out.documents } : {}), ...(origin ? { origin } : {}), usage: out.usage } as never)})`;
 
     await tx`delete from eligibility_rules where notice_id = ${n.id}`;
     for (const r of conv.rules) {

@@ -6,7 +6,7 @@
 import { closeDb, db } from '@yh/db';
 import { RegionResolver } from './lib/regions.js';
 import { seedRegions } from './lib/seed-regions.js';
-import { claudeExtractor, DEFAULT_MODEL } from './parse/claude.js';
+import { claudeExtractor, DEFAULT_MODEL, parseEffort } from './parse/claude.js';
 import { parsePending } from './parse/run.js';
 import { seoulOriginResolver } from './sources/seoul-origin.js';
 import { lhApi } from './sources/lh-api.js';
@@ -67,7 +67,7 @@ async function main(): Promise<number> {
       try {
         // 정리 실패는 수집 결과(종료 코드)에 넣지 않는다. 다음 실행에서 다시 시도한다
         await parsePending(sql, {
-          extractor: claudeExtractor({ model }), model, attachments: process.env.PARSE_ATTACHMENTS !== '0', regions, log,
+          extractor: claudeExtractor({ model, effort: parseEffort(), trim: process.env.PARSE_TRIM !== '0' }), model, attachments: process.env.PARSE_ATTACHMENTS !== '0', regions, log,
           relatedDocs: process.env.PARSE_ORIGIN !== '0' ? seoulOriginResolver() : undefined,
           limit: Number.isFinite(limit) && limit > 0 ? limit : 30, now: ctx.now,
         });
