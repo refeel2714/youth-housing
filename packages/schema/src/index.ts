@@ -77,3 +77,11 @@ export const feedSelection = z.object({
   complexIds: z.array(z.string().uuid()).max(FEED_LIMITS.complexes).default([]),
   alarmDays: z.array(z.number().int().min(0).max(FEED_LIMITS.alarmMaxDays)).max(FEED_LIMITS.alarms).default([1]),
 }).strict();
+
+/** 로그인한 사람의 관심 목록(PUT /api/me/watches). 진단 조건은 계정에 저장하지 않는다 */
+export const meWatches = z.object({
+  noticeIds: z.array(z.string().uuid()).max(FEED_LIMITS.notices).default([]),
+  regionCodes: z.array(regionCode).max(FEED_LIMITS.regions).default([]),
+  complexIds: z.array(z.string().uuid()).max(FEED_LIMITS.complexes).default([]),
+}).strict();
+export type MeWatches = z.infer<typeof meWatches>;

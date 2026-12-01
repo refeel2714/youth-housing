@@ -100,6 +100,26 @@ function commit(next: WatchState, sync = false) {
   if (sync && next.feed) scheduleSync();
 }
 
+/** 관심 목록이 바뀔 때(계정 동기화용) */
+export function subscribeWatch(l: () => void): () => void {
+  listeners.add(l);
+  return () => { listeners.delete(l); };
+}
+
+/** 계정에 저장된 관심 목록을 이 기기 목록에 합친다(지우지 않고 더하기만). 바뀌었으면 true */
+export function mergeWatchFrom(server: { notices: { id: string; title: string }[]; complexes: { id: string; name: string }[]; regionCodes: string[] }): boolean {
+  const s = getWatch();
+  const merged = sanitizeWatch({
+    ...s,
+    notices: [...s.notices, ...server.notices.map(n => ({ ...n, addedAt: '' }))],
+    complexes: [...s.complexes, ...server.complexes.map(c => ({ ...c, addedAt: '' }))],
+    regions: server.regionCodes.reduce((acc, code) => (acc.includes(code) ? acc : toggleRegionIn(acc, code)), s.regions),
+  });
+  const changed = JSON.stringify(selectionOf(merged)) !== JSON.stringify(selectionOf(s));
+  if (changed) commit({ ...merged, feed: s.feed, dirty: !!s.feed }, true);
+  return changed;
+}
+
 export function useWatch(): WatchState {
   return useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l); }, getWatch);
 }
