@@ -1,6 +1,6 @@
 // API fetch 래퍼. 웹은 같은 출처(VITE_API_BASE 비움), 토스 미니앱은 API 전체 주소를 넣어 빌드한다.
 import type {
-  CalendarResponse, ComplexDetail, EligibilityBundleResponse, FeedCreated, FeedSelection, HousingType, NoticeDetail, NoticeListResponse,
+  CalendarResponse, ComplexDetail, EligibilityBundleResponse, FeedCreated, FeedSelection, HousingType, MeResponse, NoticeDetail, NoticeListResponse,
   NoticeStatus, RegionView,
 } from '@yh/schema/constants';
 
@@ -28,6 +28,7 @@ async function get<T>(path: string, params: Record<string, string | undefined>, 
 async function send<T>(method: string, path: string, body?: unknown, key?: string): Promise<T> {
   const res = await fetch(`${BASE}/api${path}`, {
     method,
+    credentials: 'include',
     headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -55,4 +56,9 @@ export const api = {
   createFeed: (sel: FeedSelection) => send<FeedCreated>('POST', '/feeds', sel),
   updateFeed: (token: string, key: string, sel: FeedSelection) => send<void>('PUT', `/feeds/${token}`, sel, key),
   deleteFeed: (token: string, key: string) => send<void>('DELETE', `/feeds/${token}`, undefined, key),
+  /** 로그인 상태와 계정의 관심 목록(로그인 안 했으면 user 가 null) */
+  me: () => get<MeResponse>('/me', {}),
+  putMyWatches: (w: { noticeIds: string[]; regionCodes: string[]; complexIds: string[] }) => send<void>('PUT', '/me/watches', w),
+  deleteMe: () => send<void>('DELETE', '/me'),
+  logout: () => send<void>('POST', '/auth/logout'),
 };

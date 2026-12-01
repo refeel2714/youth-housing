@@ -23,12 +23,12 @@ export const PROCESSORS = [
     company: 'Fly.io, Inc.',
     country: '미국 법인, 서버는 일본(도쿄)',
     work: '서비스 서버 운영(화면·API 제공)',
-    items: '접속 기록(IP 주소, 접속 시각, 브라우저 정보), 캘린더 구독 정보',
+    items: '접속 기록(IP 주소, 접속 시각, 브라우저 정보), 캘린더 구독 정보, 계정 정보·관심 목록(로그인한 경우)',
   },
   {
     company: 'Supabase, Inc.',
     country: '미국 법인, 서버는 일본(도쿄)',
     work: '데이터베이스 보관',
-    items: '캘린더 구독 정보',
+    items: '캘린더 구독 정보, 계정 정보·관심 목록(로그인한 경우)',
   },
 ] as const;

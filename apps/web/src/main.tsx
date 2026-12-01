@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { initAccount } from './account/store';
 import { TabLayout } from './components/Layout';
 import { Calendar } from './pages/Calendar';
 import { ComplexDetail } from './pages/ComplexDetail';
@@ -12,6 +13,8 @@ import { NoticeList } from './pages/NoticeList';
 import { Settings } from './pages/Settings';
 import { Watch } from './pages/Watch';
 import './styles.css';
+
+initAccount();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,21 +1,41 @@
 // 설정: 이 기기에 저장된 내 조건·관심·캘린더 구독을 확인하고 지우기, 약관·방침 보기.
-// 로그인이 붙으면 계정·알림 설정·탈퇴가 이 화면에 추가된다.
+// 웹은 카카오 로그인으로 관심 목록을 계정에 저장할 수 있다(진단 조건은 계속 기기에만).
 import { platform } from '@platform';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { login, logout, refreshAccount, useAccount, withdraw } from '../account/store';
 import { BackButton } from '../components/ui';
 import { resetFilter } from '../lib/filter';
 import { LEGAL } from '../legal/info';
 import { clearProfile, useProfile } from '../profile/store';
 import { clearWatch, unsubscribe, useWatch } from '../watch/store';
 
-type Busy = null | 'profile' | 'feed' | 'watch' | 'all';
+type Busy = null | 'profile' | 'feed' | 'watch' | 'all' | 'logout' | 'withdraw';
+
+const LOGIN_RESULT: Record<string, { ok: boolean; text: string }> = {
+  ok: { ok: true, text: '로그인했어요. 이 기기의 관심 목록을 계정에 저장했어요.' },
+  cancel: { ok: false, text: '로그인을 취소했어요.' },
+  fail: { ok: false, text: '로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.' },
+  off: { ok: false, text: '지금은 로그인을 쓸 수 없어요.' },
+};
 
 export function Settings() {
   const profile = useProfile();
   const w = useWatch();
   const [busy, setBusy] = useState<Busy>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const account = useAccount();
+  const [params, setParams] = useSearchParams();
+
+  useEffect(() => {
+    void refreshAccount();
+    const result = params.get('login');
+    if (result && LOGIN_RESULT[result]) {
+      setMsg(LOGIN_RESULT[result]);
+      setParams({}, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const run = async (kind: Exclude<Busy, null>, confirmText: string, fn: () => Promise<void> | void, done: string) => {
     if (!window.confirm(confirmText)) return;
@@ -25,7 +45,9 @@ export function Settings() {
       await fn();
       setMsg({ ok: true, text: done });
     } catch {
-      setMsg({ ok: false, text: '서버에 연결하지 못했어요. 캘린더 구독은 그대로 있어요. 잠시 뒤 다시 시도해 주세요.' });
+      setMsg({ ok: false, text: kind === 'logout' || kind === 'withdraw'
+        ? '서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
+        : '서버에 연결하지 못했어요. 캘린더 구독은 그대로 있어요. 잠시 뒤 다시 시도해 주세요.' });
     } finally {
       setBusy(null);
     }
@@ -40,10 +62,58 @@ export function Settings() {
         <h1>설정</h1>
       </header>
       <p className="muted small lead">
-        로그인 없이 쓰는 동안 내 조건과 관심 목록은 이 기기에만 저장돼요.
+        {account.status === 'user'
+          ? '관심 목록은 계정에도 저장돼요. 진단 조건은 계속 이 기기에만 저장돼요.'
+          : '로그인 없이 쓰는 동안 내 조건과 관심 목록은 이 기기에만 저장돼요.'}
       </p>
 
       {msg && <p className={`notice-box small${msg.ok ? '' : ' warn'}`} role="status">{msg.text}</p>}
+
+      {platform.name === 'web' && (account.status === 'user' || account.loginAvailable) && (
+        <section className="result-section" aria-labelledby="s-account">
+          <h2 id="s-account">계정</h2>
+          {account.status === 'user' && account.user ? (
+            <ul className="settings-list">
+              <li>
+                <span>카카오 계정</span>
+                <span className="muted">{account.user.displayName ?? '이름 없음'}</span>
+              </li>
+              <li>
+                <span>이메일</span>
+                <span className="muted small">{account.user.email ?? '받지 않음'}</span>
+              </li>
+              <li>
+                <span>관심 목록 저장</span>
+                <span className="muted">{account.pending ? '저장 중…' : '저장됨'}</span>
+              </li>
+              <li>
+                <button
+                  type="button" className="row-btn" disabled={busy !== null}
+                  onClick={() => void run('logout', '로그아웃할까요? 이 기기의 관심 목록은 그대로 남아요.', logout, '로그아웃했어요.')}
+                >
+                  {busy === 'logout' ? '로그아웃 중…' : '로그아웃'}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button" className="row-btn danger" disabled={busy !== null}
+                  onClick={() => void run('withdraw', '탈퇴할까요? 계정과 계정에 저장된 관심 목록이 바로 지워지고 되돌릴 수 없어요. 이 기기의 목록은 남아요.', withdraw, '탈퇴했어요. 계정 정보를 모두 지웠어요.')}
+                >
+                  {busy === 'withdraw' ? '탈퇴하는 중…' : '탈퇴하기'}
+                </button>
+              </li>
+            </ul>
+          ) : (
+            <>
+              <p className="muted small">
+                카카오로 로그인하면 관심 공고·지역·단지를 계정에 저장해 다른 기기에서도 이어서 볼 수 있어요.
+                나이·소득·자산 같은 진단 조건은 로그인해도 서버에 보내지 않아요.
+              </p>
+              <button type="button" className="btn btn-kakao btn-block" onClick={login}>카카오로 로그인</button>
+            </>
+          )}
+        </section>
+      )}
 
       <section className="result-section" aria-labelledby="s-profile">
         <h2 id="s-profile">내 조건</h2>

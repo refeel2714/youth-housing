@@ -70,6 +70,14 @@ DB: `supabase link` 후 `supabase db push`, 시드는 처음 한 번 `psql "$DIR
 - 구독 주소 앞부분은 `PUBLIC_BASE_URL`(없으면 요청 주소), 일정 설명의 상세 링크는 `APP_ORIGIN`.
 - 로그인이 붙으면: `calendar_feeds.user_id`로 기기 구독을 계정에 연결하고, 기기 관심 목록을 `watches`로 옮긴다. 이메일 알림 대상 선정은 `apps/api/src/feeds/store.ts`의 같은 선택 기준(`REGION_KINDS`, `ALARM_KINDS`)을 쓴다.
 
+## 로그인 (웹, 카카오)
+
+- 계정에는 카카오 회원번호·닉네임·이메일(동의한 경우)과 **관심 목록만** 저장합니다. 진단 조건은 로그인해도 기기에만 둡니다.
+- `GET /api/auth/kakao` → 카카오 동의 → `/api/auth/kakao/callback` → 세션 쿠키 `yh_sid`(30일, DB 에는 sha256 만) → `/settings?login=ok`.
+- `GET /api/me`(로그인 여부·계정 관심 목록), `PUT /api/me/watches`(목록 통째로), `DELETE /api/me`(탈퇴), `POST /api/auth/logout`. 변경 요청은 Origin 이 이 서버·`APP_ORIGIN`·`TOSS_APP_ORIGIN` 일 때만 받습니다.
+- 웹은 기기 목록이 기준입니다. 로그인하면 계정 목록을 기기에 더하고(지우지 않음) 합친 목록을 올리며, 이후 바뀔 때마다 올립니다(`src/account/store.ts`).
+- 켜는 법: [카카오 개발자](https://developers.kakao.com)에서 앱 → 카카오 로그인 켜기 → Redirect URI `https://<도메인>/api/auth/kakao/callback` 등록 → 보안에서 Client Secret 발급·사용 → 동의항목(닉네임, 이메일은 선택). `KAKAO_REST_API_KEY`·`KAKAO_CLIENT_SECRET`·`KAKAO_REDIRECT_URI` 를 넣으면 설정 화면에 버튼이 생깁니다. 비어 있으면 버튼이 숨겨집니다.
+
 ## 검수 화면 (`/admin`)
 
 API 서버가 그리는 HTML 화면(토스 빌드에 들어가지 않음). `ADMIN_PASSWORD`(8자 이상)와 `SESSION_SECRET`(16자 이상)을 넣어야 켜진다.

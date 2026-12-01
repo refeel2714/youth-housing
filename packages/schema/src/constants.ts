@@ -189,3 +189,17 @@ export interface FeedSelection {
 export const FEED_LIMITS = { notices: 200, regions: 50, complexes: 50, alarms: 3, alarmMaxDays: 14 } as const;
 /** POST /api/feeds 응답. key 는 이때 한 번만 내려 주고 서버에는 해시만 남는다 */
 export interface FeedCreated { token: string; key: string; url: string }
+
+/** 로그인한 계정. 이메일은 카카오에서 동의·인증된 경우만 */
+export interface MeUser { provider: 'kakao' | 'toss' | 'email'; displayName: string | null; email: string | null; createdAt: string }
+/** GET /api/me. 로그인 안 했으면 user·watches 가 null */
+export interface MeResponse {
+  /** 이 서버에 카카오 로그인 키가 있는지(없으면 로그인 버튼을 숨긴다) */
+  loginAvailable: boolean;
+  user: MeUser | null;
+  watches: {
+    notices: { id: string; title: string }[];
+    complexes: { id: string; name: string }[];
+    regionCodes: string[];
+  } | null;
+}
