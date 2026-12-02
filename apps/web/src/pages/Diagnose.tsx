@@ -1,5 +1,5 @@
-// 30초 자격 진단: 판정에 쓰는 조건만 빠르게 고른다. 금액은 구간으로만 받고 기기에만 저장한다.
-import { ASSET_BANDS, CAR_BANDS, INCOME_BANDS, type Profile } from '@yh/eligibility';
+// 30초 자격 진단: 판정에 쓰는 조건만 빠르게 고른다. 금액은 직접 넣거나 구간으로 고르고, 기기에만 저장한다.
+import { ASSET_BANDS, CAR_BANDS, INCOME_BANDS, type Band, type Profile } from '@yh/eligibility';
 import type { RegionView } from '@yh/schema/constants';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -8,7 +8,7 @@ import { useFilter } from '../lib/filter';
 import { useAsync } from '../lib/useAsync';
 import { NEAR_MINUTES } from '@yh/subway';
 import { subway } from '@yh/subway/data';
-import { getPlaces, OUTSIDE_METRO, PLACE_KINDS, PLACE_LABELS, saveProfile, getProfile, type PlaceKind, type Places } from '../profile/store';
+import { getPlaces, MAX_AMOUNT, OUTSIDE_METRO, PLACE_KINDS, PLACE_LABELS, saveProfile, getProfile, type PlaceKind, type Places } from '../profile/store';
 
 const THIS_YEAR = Number(new Date().toISOString().slice(0, 4));
 /** 만 16~50세 정도. 청년 주택은 대부분 만 19~39세 */
@@ -129,20 +129,18 @@ export function Diagnose() {
         </Field>
 
         <Field label="연소득 (세전, 가구원 합산)">
-          <Chips label="연소득" options={INCOME_BANDS.map(b => ({ v: b.code, label: b.label }))}
-            value={p.incomeBand} onChange={v => set('incomeBand', v)} />
+          <MoneyInput label="연소득" p={p} set={set} amountKey="incomeAmount" bandKey="incomeBand" bands={INCOME_BANDS} />
           <Hint>월급만 있다면 월 세전 급여 × 12. 소득 기준은 가구원 수에 따라 달라져요.</Hint>
         </Field>
 
         <Field label="총자산">
-          <Chips label="총자산" options={ASSET_BANDS.map(b => ({ v: b.code, label: b.label }))}
-            value={p.assetBand} onChange={v => set('assetBand', v)} />
+          <MoneyInput label="총자산" p={p} set={set} amountKey="assetAmount" bandKey="assetBand" bands={ASSET_BANDS} />
           <Hint>예금·적금, 전월세 보증금, 주식, 부동산 등을 더한 금액(빚 빼기 전).</Hint>
         </Field>
 
         <Field label="자동차">
-          <Chips label="자동차 가액" options={CAR_BANDS.map(b => ({ v: b.code, label: b.label }))}
-            value={p.carBand} onChange={v => set('carBand', v)} />
+          <MoneyInput label="자동차 가액" p={p} set={set} amountKey="carAmount" bandKey="carBand" bands={CAR_BANDS} zeroLabel="차 없어요" />
+          <Hint>보험 가입 때 정한 차량 가액이에요. 청년안심주택은 대개 4,542만 원 이하예요.</Hint>
         </Field>
 
         <Field label="나는">
@@ -202,6 +200,57 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       <legend>{label}</legend>
       {children}
     </fieldset>
+  );
+}
+
+type AmountKey = 'incomeAmount' | 'assetAmount' | 'carAmount';
+type BandKey = 'incomeBand' | 'assetBand' | 'carBand';
+
+/**
+ * 금액 직접 입력(만 원 단위) + 잘 모를 때 고르는 구간.
+ * 공고 기준이 구간 한가운데(예: 1인 소득 4,576만 원, 자산 2억 5,100만 원)에 걸리는 일이 많아서,
+ * 금액을 넣으면 '확인 필요' 없이 바로 판정한다. 둘 중 하나만 남긴다.
+ */
+function MoneyInput({ label, p, set, amountKey, bandKey, bands, zeroLabel }: {
+  label: string; p: Profile; amountKey: AmountKey; bandKey: BandKey; bands: Band[]; zeroLabel?: string;
+  set: <K extends keyof Profile>(k: K, v: Profile[K] | undefined) => void;
+}) {
+  const amount = p[amountKey];
+  const [text, setText] = useState(() => (amount !== undefined && amount > 0 ? (amount / 10_000).toLocaleString('ko-KR') : ''));
+  const zero = amount === 0;
+  const onText = (raw: string) => {
+    const digits = raw.replace(/[^0-9]/g, '').slice(0, 8);
+    const man = digits ? Number(digits) : undefined;
+    setText(man === undefined ? '' : man.toLocaleString('ko-KR'));
+    set(amountKey, man === undefined ? undefined : Math.min(man * 10_000, MAX_AMOUNT));
+    if (man !== undefined) set(bandKey, undefined);
+  };
+  // 구간 칩: 0원 구간(차량 없음)은 zeroLabel 칩으로 따로 둔다
+  const chipBands = zeroLabel ? bands.filter(b => b.min > 0) : bands;
+  return (
+    <div className="money">
+      <div className="money-row">
+        <label className="money-input">
+          <input type="text" inputMode="numeric" aria-label={`${label}(만 원)`} placeholder="0"
+            value={zero ? '' : text} onChange={e => onText(e.target.value)} />
+          <span className="unit">만 원</span>
+        </label>
+        {zeroLabel && (
+          <button type="button" className="chip" aria-pressed={zero || p[bandKey] === bands[0]!.code}
+            onClick={() => {
+              const on = zero || p[bandKey] === bands[0]!.code;
+              setText('');
+              set(bandKey, undefined);
+              set(amountKey, on ? undefined : 0);
+            }}>
+            {zeroLabel}
+          </button>
+        )}
+      </div>
+      <p className="money-or muted small">정확히 모르면 구간으로 골라도 돼요</p>
+      <Chips label={`${label} 구간`} options={chipBands.map(b => ({ v: b.code, label: b.label }))}
+        value={p[bandKey]} onChange={v => { set(bandKey, v); if (v !== undefined) { set(amountKey, undefined); setText(''); } }} />
+    </div>
   );
 }
 

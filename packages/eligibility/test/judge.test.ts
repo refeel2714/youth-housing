@@ -136,3 +136,33 @@ describe('최종 판정', () => {
   it('조건을 하나도 안 넣으면 unknown', () => expect(judge(r, {}, ctx).result).toBe('unknown'));
   it('해당 없는 항목의 사유는 null', () => expect(check(base, full, 'income').message).toBeNull());
 });
+
+describe('정확한 금액', () => {
+  // 실제 청년안심주택 공고 모양: 도시근로자 120%, 본인 자산 2.51억, 자동차 4,542만 원
+  const real = rule({ incomeBasis: 'median', incomeYear: 2026, incomePctByHousehold: { '1': 120 }, assetMax: 251_000_000, carValueMax: 45_420_000 });
+  // 1인 한도: 월 240만 원 = 연 2,880만 원
+
+  it('구간으로는 걸치던 소득이 금액으로는 판정된다', () => {
+    expect(check(real, { householdSize: 1, incomeBand: 'i1' }, 'income').v).toBe('unknown');
+    expect(check(real, { householdSize: 1, incomeAmount: 28_800_000 }, 'income').v).toBe('pass');
+    expect(check(real, { householdSize: 1, incomeAmount: 28_800_001 }, 'income').v).toBe('fail');
+  });
+  it('금액이 구간보다 먼저', () => {
+    expect(check(real, { householdSize: 1, incomeBand: 'i5', incomeAmount: 20_000_000 }, 'income').v).toBe('pass');
+  });
+  it('경계에서 퍼센트가 판정과 어긋나 보이지 않는다', () => {
+    expect(check(real, { householdSize: 1, incomeAmount: 28_810_000 }, 'income').message).toContain('약 121% → 기준 120% 이하 초과');
+    expect(check(real, { householdSize: 1, incomeAmount: 28_790_000 }, 'income').message).toContain('약 120% → 기준 120% 이하 충족');
+  });
+  it('자산·자동차도 금액으로 판정', () => {
+    expect(check(real, { assetBand: 'a3' }, 'asset').v).toBe('unknown');
+    expect(check(real, { assetAmount: 250_000_000 }, 'asset').v).toBe('pass');
+    expect(check(real, { assetAmount: 252_000_000 }, 'asset').v).toBe('fail');
+    expect(check(real, { carBand: 'c3' }, 'car').v).toBe('unknown');
+    expect(check(real, { carAmount: 45_000_000 }, 'car').v).toBe('pass');
+    expect(check(real, { carAmount: 0 }, 'car').message).toContain('없음');
+  });
+  it('구간에 걸치면 금액 입력을 안내한다', () => {
+    expect(check(real, { assetBand: 'a3' }, 'asset').message).toContain('정확한 금액');
+  });
+});

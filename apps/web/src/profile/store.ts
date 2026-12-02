@@ -1,4 +1,4 @@
-// 비로그인 내 조건. 금액이 아니라 구간 코드만 기기 저장소(웹: localStorage, 토스: 토스 저장소)에 둔다.
+// 비로그인 내 조건. 금액 구간(또는 직접 넣은 금액)을 기기 저장소(웹: localStorage, 토스: 토스 저장소)에 둔다.
 // 로그인이 붙으면 이 값을 서버 user_profiles 로 옮기는 쪽만 추가한다(이 모듈은 로그인과 무관).
 import { platform } from '@platform';
 import { ASSET_BANDS, BAND_VERSION, CAR_BANDS, INCOME_BANDS, type Profile } from '@yh/eligibility';
@@ -30,6 +30,9 @@ export function sanitizePlaces(raw: unknown): Places {
   return out;
 }
 
+/** 직접 넣는 금액 상한(원): 1천억 */
+export const MAX_AMOUNT = 100_000_000_000;
+
 const int = (v: unknown, lo: number, hi: number) =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined;
 const bool = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
@@ -50,6 +53,9 @@ export function sanitize(raw: unknown): Profile {
     incomeBand: code(p.incomeBand, INCOME_BANDS),
     assetBand: code(p.assetBand, ASSET_BANDS),
     carBand: code(p.carBand, CAR_BANDS),
+    incomeAmount: int(p.incomeAmount, 0, MAX_AMOUNT),
+    assetAmount: int(p.assetAmount, 0, MAX_AMOUNT),
+    carAmount: int(p.carAmount, 0, MAX_AMOUNT),
     isStudent: bool(p.isStudent),
     isMarried: bool(p.isMarried),
     marriageYear: p.isMarried === true ? int(p.marriageYear, 1970, 2100) : undefined,
@@ -116,7 +122,10 @@ export function missingFields(p: Profile): string[] {
     ['birthYear', '출생연도'], ['regionCode', '사는 곳'], ['homelessScope', '주택 보유'],
     ['householdSize', '가구원 수'], ['incomeBand', '소득'], ['assetBand', '자산'], ['isMarried', '혼인 여부'],
   ];
-  const out = m.filter(([k]) => p[k] === undefined).map(([, label]) => label);
+  const has = (k: keyof Profile) => p[k] !== undefined
+    || (k === 'incomeBand' && p.incomeAmount !== undefined)
+    || (k === 'assetBand' && p.assetAmount !== undefined);
+  const out = m.filter(([k]) => !has(k)).map(([, label]) => label);
   if (p.isMarried && p.marriageYear === undefined) out.push('혼인 연도');
   return out;
 }

@@ -1,5 +1,5 @@
 // 30초 진단 결과: 접수 중·예정 공고를 지원 가능 / 확인 필요 / 정리 중 / 어려움으로 나눠 보여 준다.
-import { ASSET_BANDS, CAR_BANDS, findBand, INCOME_BANDS, isAutoRule, keyReasons, type NoticeVerdict, type Profile } from '@yh/eligibility';
+import { ASSET_BANDS, CAR_BANDS, findBand, formatWon, INCOME_BANDS, isAutoRule, keyReasons, type NoticeVerdict, type Profile } from '@yh/eligibility';
 import { TARGET_GROUP_LABELS, type RegionView } from '@yh/schema/constants';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
@@ -86,7 +86,7 @@ export function DiagnoseResult() {
           })}
 
           <p className="muted small disclaimer">
-            공고문에서 옮긴 요건과 입력한 구간으로 판단한 결과예요. 일부 공고는 요건을 본문에서 자동으로 정리해 틀릴 수 있어요.
+            공고문에서 옮긴 요건과 입력한 조건으로 판단한 결과예요. 일부 공고는 요건을 본문에서 자동으로 정리해 틀릴 수 있어요.
             실제 자격은 신청 기관 심사로 정해지니 원문을 꼭 확인해 주세요.
           </p>
           <button type="button" className="text-btn" onClick={() => { clearProfile(); f.setMine(false); }}>
@@ -137,9 +137,13 @@ function ProfileSummary({ p }: { p: Profile }) {
     region,
     p.homelessScope && { household: '세대 무주택', self: '본인 무주택', none: '주택 보유' }[p.homelessScope],
     p.householdSize && `${p.householdSize}인 가구`,
-    findBand(INCOME_BANDS, p.incomeBand) && `연소득 ${findBand(INCOME_BANDS, p.incomeBand)!.label}`,
-    findBand(ASSET_BANDS, p.assetBand) && `자산 ${findBand(ASSET_BANDS, p.assetBand)!.label}`,
-    findBand(CAR_BANDS, p.carBand) && (p.carBand === 'c0' ? '차량 없음' : `차량 ${findBand(CAR_BANDS, p.carBand)!.label}`),
+    p.incomeAmount !== undefined ? `연소득 ${formatWon(p.incomeAmount)}`
+      : findBand(INCOME_BANDS, p.incomeBand) && `연소득 ${findBand(INCOME_BANDS, p.incomeBand)!.label}`,
+    p.assetAmount !== undefined ? `자산 ${formatWon(p.assetAmount)}`
+      : findBand(ASSET_BANDS, p.assetBand) && `자산 ${findBand(ASSET_BANDS, p.assetBand)!.label}`,
+    p.carAmount === 0 || p.carBand === 'c0' ? '차량 없음'
+      : p.carAmount !== undefined ? `차량 ${formatWon(p.carAmount)}`
+        : findBand(CAR_BANDS, p.carBand) && `차량 ${findBand(CAR_BANDS, p.carBand)!.label}`,
     p.isMarried !== undefined && (p.isMarried
       ? `기혼${p.marriageYear ? `(${p.marriageYear}년${p.marriageMonth ? ` ${p.marriageMonth}월` : ''} 혼인)` : ''}`
       : '미혼'),

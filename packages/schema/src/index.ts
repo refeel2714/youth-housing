@@ -51,6 +51,10 @@ export const profile = z.object({
   incomeBand: z.string().optional(),
   assetBand: z.string().optional(),
   carBand: z.string().optional(),
+  /** 정확한 금액(원). 있으면 구간보다 먼저 쓴다. 기기에만 저장한다 */
+  incomeAmount: z.number().int().min(0).optional(),
+  assetAmount: z.number().int().min(0).optional(),
+  carAmount: z.number().int().min(0).optional(),
   isStudent: z.boolean().optional(),
   isMarried: z.boolean().optional(),
   /** 혼인 신고 연·월(기혼일 때만). 신혼부부 '혼인 N년 이내' 판정용 */
