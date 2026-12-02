@@ -340,3 +340,12 @@ tr:last-child td { border-bottom: 0; }
 .commute li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--hair); }
 .commute li:last-child { border-bottom: 0; }
 .commute .near { color: var(--near); font-weight: 600; }
+
+/* 진단: 금액 직접 입력 */
+.money { display: grid; gap: 8px; }
+.money-row { display: flex; align-items: center; gap: 8px; }
+.money-input { flex: 1; display: flex; align-items: center; gap: 6px; background: var(--fill); border-radius: 12px; padding: 0 14px; }
+.money-input:focus-within { box-shadow: inset 0 0 0 2px var(--primary); }
+.money-input input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 17px; font-weight: 600; padding: 12px 0; text-align: right; outline: none; }
+.money-input .unit { color: var(--sub); font-size: 15px; flex: none; }
+.money-or { margin: 4px 0 0; }
